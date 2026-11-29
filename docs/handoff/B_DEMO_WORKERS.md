@@ -98,6 +98,7 @@ Git 的本机目标是授权工作根以外的裸仓库，远端目标使用 HTT
 - LangGraph `1.2.22`、OpenAI Agents SDK `0.25.0` 及其联合依赖已固化到
   `requirements/m2-frameworks-py312.lock.txt`（来源：M0 的 61 项安装清单）。
 - openJiuwen `0.1.20.post1` 使用 `requirements/m0-jiuwen-py312.lock.txt`。GitHub 的 `sdk-py312` 作业使用该锁文件安装依赖并运行 SDK 基线；本页列出的 DeepSeek 在线测试由带本地模型配置的验证器执行。
+- 官方 SDK 在全仓运行时产生 13 条弃用提醒。团队可在独立环境复验候选补丁；正式演示继续使用上面的版本。[构建步骤和双平台结果](../../requirements/patches/openjiuwen-0.1.20.post1/README.md)
 
 ## 团队接入
 

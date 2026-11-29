@@ -367,3 +367,9 @@ docs/design/design_cheatsheet.md → 一页速查
 DeepSeek 分批复验通过 21 个不同组合。每个框架均通过直接阻断、命令放行、Git 参数改写、审批后失败、批准通知和等待时取消，以及一次三段两续跑。另用固定响应验证每个 SDK 中 10 个真实并发回调的身份隔离。纯规则顺序测量 2,000 次写文件判定，P95 为 0.7887 ms。Python 3.12 全仓回归 1202 passed，3 skipped，14 warnings。36 个公共端点对应的四份生成契约与仓库逐字节一致。[复验命令与部署配置](handoff/B_DEMO_WORKERS.md) · [按框架的结果及失败批次](reviews/baseline/b-m2-workspace-controls-20261129.json)
 
 接续依赖包括中央服务领取前失联判定、worker 创建子运行的受权接口、团队指定的 HTTPS 测试远端，以及 B/C 的真实 shadow 采集与人工标注。本次程序化审批样本仅用于 M2。
+
+### 2026-11-29 B 弃用警告与 SDK 对照复验
+
+债务、决策和豁免记录使用显式 UTC 生成时间，沿用历史 JSON 时间格式。新增三项回归用例。按 v2.7 部署时继续安装官方 openJiuwen `0.1.20.post1`。它在全仓测试中触发 13 条弃用提醒，来自两处配置类、三个 ORM 装饰器和八次枚举字段生成。
+
+同一批 1,208 个测试在 Ubuntu 全部通过。Windows 通过 1,205 项，两项符号链接和一项 POSIX 内存限制由 Ubuntu 实测覆盖。单独构建的 SDK 补丁版 `0.1.20.post1+temis.1` 在两个系统的全部可执行测试中均通过“警告即错误”检查。是否启用补丁由团队决定；按 PRD 第 10.2 节完成正式评测后再更新发布基线。[补丁与复验步骤](../requirements/patches/openjiuwen-0.1.20.post1/README.md) · [双平台对照结果](reviews/baseline/b-sdk-warnings-20261129.json)
