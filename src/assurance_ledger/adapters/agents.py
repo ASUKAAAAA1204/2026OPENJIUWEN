@@ -33,7 +33,7 @@ async def dispatch(turn_id: str, choose: Choose, handlers: FileHandlers):
 
     registered = [function_tool(name_override=name, failure_error_function=None)(handler)
                   for name, handler in handlers.items()]
-    agent = Agent(name="workspace_file_agent", model=TurnModel(), tools=registered,
+    agent = Agent(name="workspace_agent", model=TurnModel(), tools=registered,
                   tool_use_behavior="stop_on_first_tool")
     result = await Runner.run(agent, input="Process the current task.", max_turns=2,
                               run_config=RunConfig(tracing_disabled=True))

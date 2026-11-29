@@ -3,9 +3,8 @@
 覆盖：ALLOW、DENY、REWRITE、ASK 批准/拒绝/超时、异常结果、十任务身份隔离、
 崩溃恢复 + 段号递增、父子委派、UNHOOKED。
 
-边界：本文件走公共 API 与 worker 内部协议，不启动真实 SDK，因此不能替代
-开发文档 §12.3 的三框架在线证据。生产适配器仍只注册 `write_file`；取消需要
-worker 侧 `FileAdapter.cancel`，服务端目前没有取消端点，未在本矩阵中伪造通过。
+本文件通过公共 API 与 worker 内部协议检查账本。三框架在线工具、取消、跨段身份的
+验证入口是 scripts/verify_b_demo_workers.py，SDK 并发隔离入口是 scripts/verify_b_sdk_isolation.py。
 """
 from __future__ import annotations
 
@@ -17,8 +16,8 @@ from assurance_ledger.policy.table import PolicyTable, default_configuration
 from assurance_ledger.runs import execution
 
 PROTOCOL_GAPS = {
-    "sdk_cancel": "服务端无取消端点；FileAdapter.cancel 仅由 worker 进程调用",
-    "real_sdk_blocking": "需要三个独立 venv 与真实模型；见 scripts/verify_b_demo_workers.py",
+    "worker_delegation": "现有父子用例通过用户会话创建子运行；worker 端仍需与决策绑定的创建接口",
+    "shadow_labels": "正式 shadow 样本及人工标注需另行采集",
 }
 
 

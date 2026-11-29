@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 from importlib.util import find_spec
 
-from .file_turn import FILE_OPERATIONS, Choose, FileHandlers, configured
+from .file_turn import Choose, FileHandlers, configured
+from .workspace_tools import OPERATIONS
 
 UNAVAILABLE_REASON = "openJiuwen SDK 未安装"
 
@@ -38,12 +39,12 @@ async def dispatch(turn_id: str, choose: Choose, handlers: FileHandlers):
                 arguments=json.dumps(step.arguments, ensure_ascii=False),
             )])
 
-    agent = ReActAgent(AgentCard(id=turn_id, name="workspace_file_agent", description="受控文件助手"))
+    agent = ReActAgent(AgentCard(id=turn_id, name="workspace_agent", description="受控工作区助手"))
     agent.configure(ReActAgentConfig().configure_model("workspace-file-model").configure_max_iterations(3))
     agent.set_llm(TurnModel())
     try:
         for name, handler in handlers.items():
-            operation = FILE_OPERATIONS[name]
+            operation = OPERATIONS[name]
             registered = LocalFunction(ToolCard(id=name, name=name, description=operation.description,
                                                 input_params=operation.parameters()), handler)
             agent.ability_manager.add_ability(registered.card, registered)

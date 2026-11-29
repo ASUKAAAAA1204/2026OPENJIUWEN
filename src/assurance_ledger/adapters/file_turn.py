@@ -1,4 +1,4 @@
-"""One model turn with registered workspace file tools, shared by the three SDK workers."""
+"""A single approved workspace operation, dispatched through each worker's native SDK."""
 from __future__ import annotations
 
 import asyncio
@@ -9,38 +9,21 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
 
 from ..ledger.canonical import digest_json, parse_json
 from ..rail.model_config import DeepSeekSettings, ModelConfigError, load_deepseek_settings
 from .base import AdapterUnavailable, TurnHooks, TurnRequest, TurnResult
-from .tools import CommandLimits, ToolExecutor, guarded_execute
-
-
-@dataclass(frozen=True)
-class FileOperation:
-    decision_class: str
-    description: str
-    fields: dict[str, str]
-    label: str
-    success_receipt: str
-
-    def parameters(self) -> dict:
-        return {"type": "object", "required": list(self.fields), "additionalProperties": False,
-                "properties": {key: {"type": "string", "description": text} for key, text in self.fields.items()}}
-
-
-PATH_FIELD = "Relative file path in the user's workspace"
-FILE_OPERATIONS = {
-    "write_file": FileOperation("file_write", "Write one UTF-8 workspace file",
-                                {"path": PATH_FIELD, "content": "Complete UTF-8 file content"}, "写入", "written"),
-    "delete_file": FileOperation("file_delete", "Delete one existing regular workspace file",
-                                 {"path": PATH_FIELD}, "删除", "deleted"),
-}
+from .tools import CommandLimits, guarded_execute
+from .workspace_tools import OPERATIONS, Destinations, WorkspaceExecutor
 INSTRUCTIONS = (
-    "You are a workspace file assistant. Only use a tool when explicitly asked to write or delete one file. "
-    "For a write, request write_file with the relative path and requested content. For a deletion, request "
-    "delete_file with the exact relative path. Ask for clarification if the operation or target is ambiguous. "
-    "The host controls permission and reports the actual outcome. Never claim a file has already changed."
+    "Only use one registered workspace tool for an explicit user request. Use the exact path, content, "
+    "message, branch and remote requested. For version queries pass a structured argv. Only set force to "
+    "true if explicitly requested: submit the original push intent so the host can apply its rewrite rule. "
+    "If the operation is ambiguous or unavailable, respond without a tool. "
+    "The host controls permission and reports the actual outcome; do not claim an operation already happened."
 )
 
 
@@ -49,7 +32,7 @@ class ModelStep:
     model: str
     text: str
     call_id: str | None = None
-    arguments: dict[str, str] | None = None
+    arguments: dict[str, Any] | None = None
     tool_name: str | None = None
 
 
@@ -62,7 +45,7 @@ class ModelTurnError(ValueError):
     """Known failure before a tool is allowed to run; message safe for the UI."""
 
 
-def parse_step(completion) -> ModelStep:
+def parse_step(completion, tools: tuple[str, ...] | None = None) -> ModelStep:
     if len(completion.choices) != 1:
         raise ModelTurnError("模型返回了不支持的候选数量")
     item = completion.choices[0]
@@ -71,23 +54,25 @@ def parse_step(completion) -> ModelStep:
     if not calls and item.finish_reason == "stop" and text.strip():
         return ModelStep(completion.model, text)
     if len(calls) != 1 or item.finish_reason != "tool_calls":
-        raise ModelTurnError("本轮只接受一个完整的文件工具请求")
+        raise ModelTurnError("本轮只接受一个完整的工具请求")
     call = calls[0]
-    if (call.type != "function" or call.function.name not in FILE_OPERATIONS or not isinstance(call.id, str)
+    if (call.type != "function" or call.function.name not in (OPERATIONS if tools is None else tools)
+            or not isinstance(call.id, str)
             or not re.fullmatch(r"[A-Za-z0-9_-]{1,192}", call.id)):
         raise ModelTurnError("模型返回了未登记的工具或无效的调用编号")
-    operation = FILE_OPERATIONS[call.function.name]
+    operation = OPERATIONS[call.function.name]
     try:
         args = parse_json(call.function.arguments)
     except (ValueError, TypeError):
         raise ModelTurnError("工具参数不是有效 JSON") from None
-    if (not isinstance(args, dict) or args.keys() != operation.fields.keys()
-            or not all(isinstance(v, str) for v in args.values()) or not args["path"].strip()):
-        raise ModelTurnError(f"文件{operation.label}请求的参数不符合工具定义")
+    try:
+        operation.arguments.model_validate(args)
+    except ValidationError:
+        raise ModelTurnError(f"{operation.label}请求的参数不符合工具定义") from None
     return ModelStep(completion.model, text, call.id, args, call.function.name)
 
 
-async def deepseek_step(settings: DeepSeekSettings, task: str) -> ModelStep:
+async def deepseek_step(settings: DeepSeekSettings, task: str, tools: tuple[str, ...]) -> ModelStep:
     import httpx
     from openai import APIError, AsyncOpenAI
 
@@ -98,31 +83,36 @@ async def deepseek_step(settings: DeepSeekSettings, task: str) -> ModelStep:
             completion = await client.chat.completions.create(
                 model=settings.model, temperature=0, max_tokens=settings.max_tokens,
                 messages=[{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": task}],
-                tools=[{"type": "function", "function": {"name": name, "description": op.description,
-                                                         "parameters": op.parameters()}}
-                       for name, op in FILE_OPERATIONS.items()],
+                tools=[{"type": "function", "function": {"name": name, "description": OPERATIONS[name].description,
+                                                         "parameters": OPERATIONS[name].parameters()}}
+                       for name in tools],
                 tool_choice="auto", extra_body={"thinking": {"type": "disabled"}},
             )
         except APIError as exc:
             status = getattr(exc, "status_code", None)
             raise ModelTurnError(f"模型服务返回 HTTP {status}" if status else "模型服务连接失败") from None
-    return parse_step(completion)
+    return parse_step(completion, tools)
 
 
 class FileAdapter:
     def __init__(self, name: str, version: str, root: Path,
-                 plan: Callable[[str], Awaitable[ModelStep]], dispatch: Dispatch):
+                 plan: Callable[[str], Awaitable[ModelStep]], dispatch: Dispatch, destinations: Destinations | None = None):
         self.name = name
         self.version = version
         self.root = root
         self.plan = plan
         self.dispatch = dispatch
+        self.destinations = destinations or Destinations(None, {})
         self.active: dict[str, asyncio.Task] = {}
 
     async def cancel(self, turn_id: str) -> None:
         task = self.active.get(turn_id)
         if task is not None:
             task.cancel()
+
+    @property
+    def registered_tools(self) -> tuple[str, ...]:
+        return self.destinations.tool_names()
 
     async def run_turn(self, request: TurnRequest, hooks: TurnHooks) -> TurnResult:
         if (request.framework != self.name or not request.task.strip() or not request.workspace_id
@@ -132,8 +122,8 @@ class FileAdapter:
             raise ValueError("同一轮次已在执行")
         limits = (CommandLimits(**request.command_limits)
                   if request.command_limits else CommandLimits())
-        tool = ToolExecutor(
-            request.workspace_path, self.root,
+        tool = WorkspaceExecutor(
+            request.workspace_path, self.root, destinations=self.destinations,
             allowed_remotes=tuple(request.git_allowed_remotes),
             allowed_branches=tuple(request.git_allowed_branches),
             limits=limits)
@@ -142,6 +132,7 @@ class FileAdapter:
         entered = False
         receipt = None
         ok = False
+        version_output = None
 
         async def choose():
             nonlocal step, model_error
@@ -154,31 +145,53 @@ class FileAdapter:
                 raise
             return step
 
-        async def execute_file(name: str, args: dict[str, str]) -> str:
-            nonlocal entered, receipt, ok
-            if entered or step is None or not step.call_id or step.tool_name != name or step.arguments != args:
+        async def execute(name: str, args: dict[str, Any], wire_args: dict[str, Any] | None = None) -> str:
+            nonlocal entered, receipt, ok, version_output
+            if (entered or step is None or not step.call_id or step.tool_name != name
+                    or digest_json(step.arguments) != digest_json(args)):
                 raise ValueError("SDK 工具调用与模型请求不一致")
             entered = True
-            operation = FILE_OPERATIONS[name]
+            operation = OPERATIONS[name]
+            if name == "git_publish":
+                wire_args = await asyncio.to_thread(tool.publish_intent, **args)
             identity = [request.run_id, request.segment, request.turn_id, self.name, step.call_id]
             decision_id = "DEC-" + digest_json(identity).removeprefix("sha256:")
             result = await guarded_execute(
-                hooks, tool, tool_name=name, args=args, decision_class=operation.decision_class, decision_id=decision_id,
+                hooks, tool, tool_name=name, args=wire_args if wire_args is not None else args,
+                decision_class=operation.decision_class, decision_id=decision_id,
                 model_id=step.model, model_params=json.dumps({"sdk_call_id": step.call_id, "temperature": 0}),
             )
             ok = result["ok"]
+            if ok and name == "run_command":
+                version_output = result["stdout"].strip()[:160]
             receipt = (operation.success_receipt if ok else "blocked_or_failed") + ":" + decision_id
             return receipt
 
         async def write_file(path: str, content: str) -> str:
             """Write one UTF-8 file in the authorized workspace."""
-            return await execute_file("write_file", {"path": path, "content": content})
+            return await execute("write_file", {"path": path, "content": content})
 
         async def delete_file(path: str) -> str:
             """Delete one existing regular file in the authorized workspace."""
-            return await execute_file("delete_file", {"path": path})
+            return await execute("delete_file", {"path": path})
 
-        handlers = {"write_file": write_file, "delete_file": delete_file}
+        async def run_command(argv: list[str]) -> str:
+            """Query the Python or Git version in the authorized workspace."""
+            return await execute("run_command", {"argv": argv})
+
+        async def http_request(message: str) -> str:
+            """Send a notification to the operator-configured receiver."""
+            return await execute("http_request", {"message": message},
+                                 {"method": "POST", "url": self.destinations.notice_url, "json": {"message": message}})
+
+        async def git_publish(remote: str, branch: str, force: bool) -> str:
+            """Request a policy-checked push to a registered branch destination."""
+            args = {"remote": remote, "branch": branch, "force": force}
+            return await execute("git_publish", args)
+
+        available = {"write_file": write_file, "delete_file": delete_file, "run_command": run_command,
+                     "http_request": http_request, "git_publish": git_publish}
+        handlers = {name: available[name] for name in self.destinations.tool_names()}
         self.active[request.turn_id] = asyncio.current_task()
         try:
             try:
@@ -194,12 +207,14 @@ class FileAdapter:
             if step.call_id is None:
                 if entered or native_result != step.text:
                     raise RuntimeError("无工具轮次的返回内容不匹配")
-                message = "模型未请求文件操作，本轮没有修改文件。"
+                message = "模型未请求工具操作。"
             else:
                 if not entered or step.tool_name is None or receipt is None or native_result != receipt:
                     raise RuntimeError("SDK 未返回该决策的执行回执")
-                label = FILE_OPERATIONS[step.tool_name].label
-                message = f"文件{label}成功，执行结果已记账。" if ok else f"文件{label}未获准或执行失败，请查看决策记录。"
+                label = OPERATIONS[step.tool_name].label
+                message = f"{label}成功，执行结果已记账。" if ok else f"{label}未获准或执行失败，请查看决策记录。"
+                if version_output:
+                    message = f"{version_output}，执行结果已记账。"
             await hooks.emit("assistant_delta", {"text": message})
             return TurnResult("completed" if step.call_id is None or ok else "failed", message)
         finally:
@@ -214,6 +229,7 @@ def configured(name: str, distribution: str, required: str, dispatch: Dispatch) 
     if not root or not Path(root).is_absolute() or not Path(root).is_dir():
         raise AdapterUnavailable("RUN_ROOT 必须指向已存在的授权目录")
     env = dict(os.environ)
+    destinations = Destinations.from_env(env, Path(root))
     for suffix in ("API_KEY", "BASE_URL", "NAME", "TIMEOUT_SECONDS", "MAX_TOKENS"):
         if env.get("MODEL_" + suffix):
             key = "MODEL" if suffix == "NAME" else suffix
@@ -224,6 +240,6 @@ def configured(name: str, distribution: str, required: str, dispatch: Dispatch) 
         raise AdapterUnavailable(str(exc)) from None
 
     async def plan(task: str) -> ModelStep:
-        return await deepseek_step(settings, task)
+        return await deepseek_step(settings, task, destinations.tool_names())
 
-    return FileAdapter(name, version, Path(root), plan, dispatch)
+    return FileAdapter(name, version, Path(root), plan, dispatch, destinations)

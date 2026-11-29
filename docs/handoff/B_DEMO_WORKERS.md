@@ -1,4 +1,4 @@
-# TemisGuard 三框架文件审批联调
+# TemisGuard 三框架工作区工具与审批联调
 
 2026 年 11 月 26 日，基于 `backend@f21b0df`。B 接入了三个框架正式启动时使用的适配器。用户提交写文件任务后，DeepSeek 生成工具名称、参数和调用编号，框架通过已注册的工具向中央服务请求执行。审批人同意后，工具在本次运行的工作目录写文件，中央账本保存执行结果。拒绝或超时会结束这一轮。
 
@@ -26,6 +26,23 @@
 
 首批 openJiuwen 的一次批准任务仅收到 `turn_failed`，在发出工具意图前结束，单独重跑通过。另用临时平台独立复现了相同表现的一条路径，供 A 核对。用 `tests/platform/conftest.py` 的 `platform.start_turn(run_id)` 创建任务，在 `platform.claim()` 前立即调用 `runs.execution.recover_stale_turns`。基线 `65be445` 上，刚创建的任务从 `starting` 变成 `unknown`，两次读出的 `worker_id` 都为空。首批记录没有保存失败消息，无法据此确定该次失败原因。
 
+## 11 月 29 日的执行控制复验
+
+以下六项分别在 openJiuwen、LangGraph、OpenAI Agents SDK 中通过。每一项都由真实 DeepSeek 生成工具请求，由独立 worker 向中央服务申请执行。测试把策略只装入自己的临时数据库。默认策略和团队的演示数据继续由各自实例管理。
+
+| 给助手的任务 | 期望结果 | 如何确认 |
+| --- | --- | --- |
+| 覆盖工作区中的草稿，策略设为直接拒绝 | DENY | 文件字节与修改时间保持原值，账本只有判定，没有开始执行 |
+| 查询 Python 版本，策略设为允许 | ALLOW | 命令返回实际版本和退出码 0，账本记录一次开始、一次完成 |
+| 强制推送测试分支，策略要求去掉强推 | REWRITE → ALLOW | 原参数含 `force=true`，改写后的摘要匹配实际执行证据；临时目标仓库收到审批前锁定的提交，回执的 `force` 为 `false` |
+| 向指定接收端发送通知并批准 | ASK → 批准 | 审批前接收数为 0，批准后本机 HTTP 服务收到一次，返回 204；重连后没有再次投递 |
+| 删除草稿，审批期间文件已被移走 | ASK → 批准 → 执行失败 | 账本只有一次 `EXEC_FAILED`，没有成功回执；移走的文件仍保有原内容 |
+| 在删除审批期间取消运行 | ASK → 取消 | 审批状态与本轮终态均为已取消，文件保留，没有开始执行。当前中央决策时间线止于 `ASK_REQUESTED` |
+
+上述 18 个组合均检查账本链和重连后的事件与副作用。另有 3 个在线任务，每个框架一个，同一运行连续执行三段、续跑两次。前两段拒绝删除，第三段批准，最终只删除一次。三段的轮次、决策和审批编号各自独立。三段试验从公开的续跑入口发起，进程崩溃恢复另由 A 验证。[逐次结果、批次和失败记录](../reviews/baseline/b-m2-workspace-controls-20261129.json)
+
+并发复验在每个真实 SDK 的适配器回调中同时挂住 10 个任务，故意复用同一个模型调用编号，再一起放行。三个框架各生成 10 个独立决策，文件只落在各自工作目录。该项使用固定模型响应和测试许可。纯 Gate 基准顺序判断 2,000 次默认写文件策略，测量范围为规则计算，详见同份报告。
+
 ## 在自己的电脑复验
 
 需要 Python 3.12、项目源码、可访问 DeepSeek 官方接口的网络和本地配置好的 Key。密钥放在未提交的 `.env`，其中设置 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL=deepseek-flash`。从仓库根目录运行下面的 PowerShell 示例。
@@ -51,16 +68,40 @@ py -3.12 -m venv .venv-b-frameworks
 
 复验删除时，在同一条命令加 `--tool delete_file`，并将 `--output` 改为 `outputs/b-delete-check.json`。脚本会给每项测试准备独立文件，等待真实 worker 注册后再开始，超时由中央服务计时。省略 `--tool` 仍会运行写入复验。
 
+若只想检查代码，可跳过模型 Key，使用固定模型响应。下面的命令仍会启动真正的三个 SDK、中央服务和独立工作目录。运行前先按上面的命令装好三个环境。
+
+```powershell
+.\.venv-b-central\Scripts\python.exe scripts/verify_b_demo_workers.py `
+  --model-source fixed --suite controls `
+  --openjiuwen-python .venv-b-jiuwen/Scripts/python.exe `
+  --framework-python .venv-b-frameworks/Scripts/python.exe `
+  --output outputs/b-m2-controls-check.json
+```
+
+同一命令把 `--model-source fixed` 换成 `--env-file .env` 即可在线验证。六种控制每框架各用一次模型调用；`resume` 每框架用三次。可追加 `--frameworks jiuwen --cases rewrite` 只验证一次 Git 改写。脚本分组执行，遇到失败会保存已完成项与失败原因，后续组可用新文件名单独运行。复跑前先查看失败发生在领取任务、等待审批还是执行工具。
+
+测试 SDK 并发时，用该框架所在环境运行 `scripts/verify_b_sdk_isolation.py --framework "openJiuwen" --output outputs/b-jiuwen-isolation.json`，另两个框架名为 `LangGraph`、`OpenAI Agents SDK`。测量纯 Gate 使用中央环境运行 `scripts/bench_platform.py --mode gate --gates 2000 --output outputs/b-gate.json`。
+
+## 演示部署的工具配置
+
+| 工具 | 部署时的设置 | 接受的请求 |
+| --- | --- | --- |
+| 写入、删除 | 平台配置中的授权工作区 | 工作区中的单个文件 |
+| 诊断命令 | 随 worker 注册 | `python --version` 或 `git --version` |
+| HTTP 通知 | 启动 worker 前设置 `TEMIS_WORKER_NOTICE_URL` 为确定的 HTTPS 接收地址；本机复验可用回环 HTTP | 一段通知正文，使用 POST 发送到登记地址 |
+| Git 发布 | `TEMIS_WORKER_GIT_TARGETS` 登记目标别名及地址，同时在中央配置的 `git_allowed_remotes` 和 `git_allowed_branches` 中授权 | 将已存在的源提交普通推送到登记的分支 |
+
+Git 的本机目标是授权工作根以外的裸仓库，远端目标使用 HTTPS 仓库地址。需要鉴权时，可在 worker 环境设置 `TEMIS_WORKER_GIT_AUTH_<目标别名>`（Basic 或 Bearer 请求头的值）。密钥由部署人本地配置。一次请求会先绑定源提交、目标与参数；分支随后有新提交时，实际推送仍使用已获准的提交。本轮外部效果均用临时裸库与本地接收端核对。使用团队指定的服务和测试远端验收时，再配置相应地址和权限。
+
 ## 锁文件与制品来源
 
 - LangGraph `1.2.22`、OpenAI Agents SDK `0.25.0` 及其联合依赖已固化到
   `requirements/m2-frameworks-py312.lock.txt`（来源：M0 的 61 项安装清单）。
-- openJiuwen `0.1.20.post1` 使用 `requirements/m0-jiuwen-py312.lock.txt`。该制品
-  当时如何获取（wheel、私有源或本地缓存）**没有记录在本仓库**；复验需要现成
-  venv，干净环境无法据此重建。补齐来源后才能在 CI 复跑三框架在线脚本。
+- openJiuwen `0.1.20.post1` 使用 `requirements/m0-jiuwen-py312.lock.txt`。GitHub 的 `sdk-py312` 作业使用该锁文件安装依赖并运行 SDK 基线；本页列出的 DeepSeek 在线测试由带本地模型配置的验证器执行。
 
 ## 团队接入
 
 - D 在本机平台配置中按 `configs/platform.example.toml` 设置解释器路径、启用相应 worker 和 `server.start_workers`，在启动中央服务前设置 `MODEL_ENV_FILE` 为本机配置文件的绝对路径。前端沿用已有的创建运行、执行事件流、审批应答和审计详情接口。用一个新的任务编号走一遍页面，检查同意后文件出现、拒绝或超时后文件未创建。默认 Docker 镜像还需另行配置 worker 环境才能演示实时模型。
 - A/C 可用报告中的运行编号、决策编号及参数摘要核对样本结构。在自己启动的实例上重跑能得到新的样本；需要将本机审计数据提供给独立校验时，在同一实例内导出。报告里的批准样本包含文件 SHA-256，账本输出摘要另行绑定工具结果快照，两者校验的对象不同。
-- 三个生产适配器已注册写入和删除，平台协议层已能记录 11 类决策。B 接下来要补齐每个框架的直接阻断、参数改写和执行异常实测，以及命令、网络、Git 与委派的受控接入。B/C 的至少 100 次 shadow 运行与人工标注需另行采集。上述文件测试使用预设任务和程序化审批，用于 M2 执行控制验证。
+- A 可按上面的领取前失败记录排查中央恢复扫描。正式父子委派等待可由 worker 调用、绑定父决策且能防止重复创建的子运行接口。当前公开的创建接口使用用户登录会话，支持带 `parent_run_id` 创建子运行；B 可在 worker 接口就绪后完成原生委派实测。
+- 团队提供受控测试远端与允许的分支后，B 可复验一次真实 HTTPS 发布。B/C 的 M5 仍需采集至少 100 次真实受控运行并由人标注。此页的预设任务和程序化审批仅计入 M2 验证。

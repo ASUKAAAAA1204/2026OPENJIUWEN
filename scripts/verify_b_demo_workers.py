@@ -8,16 +8,20 @@ import json
 import os
 import secrets
 import socket
+import subprocess
 import sys
 import tempfile
+from contextlib import ExitStack, asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 import uvicorn
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(1, str(ROOT))
 
 from assurance_ledger.api.app import create_app
 from assurance_ledger.auth.users import create_user
@@ -76,7 +80,7 @@ def file_state(target: Path) -> tuple[str, int] | None:
     return hashlib.sha256(target.read_bytes()).hexdigest(), target.stat().st_mtime_ns
 
 
-async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str):
+async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str, *, fixed=False):
     tag = f"{tool}-{sdk}-{case}"
     path, content = f"demo-{tag}.txt", f"B_DEMO_{sdk.upper()}_{case.upper()}"
     target = workspace / path
@@ -93,6 +97,9 @@ async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str
         arguments = {"path": path, "content": content}
         decision_class = "file_write"
     initial = file_state(target)
+    if fixed:
+        from scripts.b_m2_fixture_worker import save_plan
+        save_plan(workspace.parent.parent, title, tool, arguments)
     digest = digest_json(arguments)
     context = await get(client, "run-context")
     created = await post(client, "runs/create", csrf, {
@@ -174,24 +181,28 @@ async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str
             "file_and_ledger_unchanged_on_replay": True}
 
 
-async def verify(args, root: Path, report):
-    os.environ["MODEL_ENV_FILE"] = str(args.env_file.resolve(strict=True))
+@asynccontextmanager
+async def running_workers(args, root: Path, report, **security):
+    fixed = args.model_source == "fixed"
     jiuwen = str(args.openjiuwen_python.resolve(strict=True))
     other = str(args.framework_python.resolve(strict=True))
     workspace = root / "workspaces" / "workspace"
-    with socket.socket() as listener:
+    with socket.socket() as listener, ExitStack() as resources:
+        if not fixed:
+            resources.enter_context(patch.dict(os.environ, {"MODEL_ENV_FILE": str(args.env_file.resolve(strict=True))}))
         listener.bind(("127.0.0.1", 0))
         addr = f"127.0.0.1:{listener.getsockname()[1]}"
         url = "http://" + addr
         config = PlatformConfig(
             # Serve localhost before waiting below for all selected workers to register over HTTP.
             root=root, server=ServerConfig(addr, addr, url, startup_wait_seconds=0),
-            storage=StorageConfig(root / "data/platform.db", root / "outputs", root / "keys", root / "backups"),
+            storage=StorageConfig(root / "data/platform.db", root / "outputs", root / "keys", root / "backups",
+                                  snapshots=root / "data/snapshots"),
             security=SecurityConfig(allowed_root=workspace.parent, session_secret=secrets.token_urlsafe(40),
-                                    worker_bootstrap_token=secrets.token_urlsafe(32)),
+                                    worker_bootstrap_token=secrets.token_urlsafe(32), **security),
             workspaces=(WorkspaceConfig("workspace", workspace),), skills=(SkillConfig("code-assistant", "1.0.0"),),
             workers=tuple(WorkerConfig(sdk, FRAMEWORKS[sdk], jiuwen if sdk == "jiuwen" else other)
-                          for sdk in args.frameworks), start_workers=True,
+                          for sdk in args.frameworks), start_workers=not fixed,
         )
         app = create_app(config)
         server = uvicorn.Server(uvicorn.Config(app, log_level="critical", access_log=False, timeout_graceful_shutdown=3))
@@ -203,6 +214,16 @@ async def verify(args, root: Path, report):
                         await task
                         raise RuntimeError("central service did not start")
                     await asyncio.sleep(0.1)
+            processes = []
+            if fixed:
+                for worker in config.workers:
+                    env = dict(os.environ, CENTRAL_URL=url, WORKER_BOOTSTRAP_TOKEN=config.security.worker_bootstrap_token,
+                               RUN_ROOT=str(workspace.parent), PYTHONPATH=os.pathsep.join((str(ROOT / "src"), str(ROOT))))
+                    log = resources.enter_context((root / (worker.name + ".log")).open("wb"))
+                    process = subprocess.Popen([str(worker.python), str(ROOT / "scripts/b_m2_fixture_worker.py"),
+                                                worker.framework], cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT)
+                    processes.append(process)
+                    resources.callback(stop_fixture, process)
             password = secrets.token_urlsafe(30)
             create_user(app.state.platform.writer, username="demo-operator", password=password,
                         display_name="Demo operator", role="platform_admin")
@@ -219,47 +240,80 @@ async def verify(args, root: Path, report):
                         ready = {f["name"]: f["version"] for f in context["frameworks"] if f["available"]}
                         if wanted == set(ready):
                             break
-                        states = app.state.platform.supervisor.status()
+                        check(all(process.poll() is None for process in processes), "fixture worker exited")
+                        states = [] if fixed else app.state.platform.supervisor.status()
                         check(all(s["state"] != "unavailable" for s in states),
                               "worker unavailable: " + ", ".join(s["name"] for s in states if s["state"] == "unavailable"))
                         await asyncio.sleep(0.4)
                 report["sdk_versions"] = ready
-                for case in args.cases:
-                    results = await asyncio.gather(
-                        *(asyncio.wait_for(exercise(client, csrf, workspace, sdk, case, args.tool), 110)
-                          for sdk in args.frameworks),
-                        return_exceptions=True,
-                    )
-                    for sdk, result in zip(args.frameworks, results):
-                        if isinstance(result, BaseException):
-                            # Validation messages contain only event names. HTTP failures expose no request body.
-                            detail = str(result) if isinstance(result, ValueError) else type(result).__name__
-                            report["failures"].append({"framework": FRAMEWORKS[sdk], "case": case, "reason": detail})
-                        else:
-                            report["cases"].append(result)
-                    if report["failures"]:
-                        break
+                yield client, csrf, workspace, app.state.platform
         finally:
-            if server.started:
+            if server.started and app.state.platform.supervisor is not None:
                 await asyncio.to_thread(app.state.platform.supervisor.stop)
+            if fixed:
+                await asyncio.to_thread(resources.close)
             server.should_exit = True
             await asyncio.wait_for(task, 20)
 
 
+def stop_fixture(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+
+
+async def run_cases(args, report, exercise_case):
+    for case in args.cases:
+        results = await asyncio.gather(*(asyncio.wait_for(exercise_case(sdk, case), 150) for sdk in args.frameworks),
+                                       return_exceptions=True)
+        for sdk, result in zip(args.frameworks, results):
+            if isinstance(result, BaseException):
+                detail = str(result) if isinstance(result, ValueError) else type(result).__name__
+                report["failures"].append({"framework": FRAMEWORKS[sdk], "case": case, "reason": detail})
+            else:
+                report["cases"].append(result)
+        if report["failures"]:
+            break
+
+
+async def verify(args, root: Path, report):
+    if args.suite == "controls":
+        from scripts.b_m2_cases import control_matrix
+        await control_matrix(args, root, report)
+    else:
+        async with running_workers(args, root, report) as (client, csrf, workspace, _):
+            await run_cases(args, report, lambda sdk, case: exercise(client, csrf, workspace, sdk, case, args.tool,
+                                                                      fixed=args.model_source == "fixed"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env-file", type=Path, required=True, help="local DeepSeek configuration")
+    parser.add_argument("--env-file", type=Path, help="local DeepSeek configuration (online mode)")
+    parser.add_argument("--model-source", choices=("deepseek", "fixed"), default="deepseek")
     parser.add_argument("--openjiuwen-python", type=Path, required=True)
     parser.add_argument("--framework-python", type=Path, required=True, help="LangGraph / Agents SDK interpreter")
     parser.add_argument("--frameworks", nargs="+", choices=FRAMEWORKS, default=list(FRAMEWORKS))
-    parser.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES))
+    parser.add_argument("--suite", choices=("approval", "controls"), default="approval")
+    parser.add_argument("--cases", nargs="+", help="approve/reject/timeout or cases selected from the controls matrix")
     parser.add_argument("--tool", choices=("write_file", "delete_file"), default="write_file")
     parser.add_argument("--output", type=Path, required=True, help="new UTF-8 JSON report (no credentials or disk paths)")
     args = parser.parse_args()
+    if args.model_source == "deepseek" and args.env_file is None:
+        parser.error("online mode requires --env-file")
+    from scripts.b_m2_cases import CONTROL_NAMES
+    supported = CONTROL_NAMES if args.suite == "controls" else CASES
+    args.cases = args.cases or list(supported)
+    if any(case not in supported for case in args.cases):
+        parser.error("supported cases for this suite: " + ", ".join(supported))
     if args.output.exists() or len(set(args.frameworks)) != len(args.frameworks) or len(set(args.cases)) != len(args.cases):
         parser.error("select each framework/case once and a new report filename")
-    report = {"checked_at_utc": datetime.now(timezone.utc).isoformat(), "provider": "DeepSeek",
-              "tool": args.tool,
+    report = {"checked_at_utc": datetime.now(timezone.utc).isoformat(),
+              "provider": "DeepSeek" if args.model_source == "deepseek" else "deterministic-fixture",
+              "suite": args.suite, "tool": args.tool if args.suite == "approval" else None,
               "approval_timeout_seconds": 30, "sdk_versions": {}, "cases": [], "failures": []}
     try:
         with tempfile.TemporaryDirectory(prefix="temisguard-demo-") as area:

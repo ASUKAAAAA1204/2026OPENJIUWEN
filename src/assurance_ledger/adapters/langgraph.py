@@ -40,7 +40,7 @@ async def dispatch(turn_id: str, choose: Choose, handlers: FileHandlers):
         return last.tool_call_id, last.content
     if isinstance(last, AIMessage) and not last.tool_calls:
         return None, last.content
-    raise RuntimeError("LangGraph 没有返回预期的文件工具回执")
+    raise RuntimeError("LangGraph 没有返回预期的工作区工具回执")
 
 
 def create_adapter():
