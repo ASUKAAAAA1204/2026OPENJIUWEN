@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -37,6 +38,22 @@ def test_file_tools_stay_inside_workspace(executor: ToolExecutor):
     assert not (executor.workspace / "docs/notes.txt").exists()
     with pytest.raises(ToolViolation):
         executor.delete_file({"path": "docs"})
+
+
+def test_delete_keeps_files_behind_a_directory_alias(executor):
+    folder = executor.workspace / "original"
+    folder.mkdir()
+    target = folder / "memo.txt"
+    target.write_bytes(b"original")
+    alias = executor.workspace / "alias"
+    if os.name == "nt":
+        import _winapi
+        _winapi.CreateJunction(str(folder), str(alias))
+    else:
+        alias.symlink_to(folder, target_is_directory=True)
+    with pytest.raises(ToolViolation):
+        executor.delete_file({"path": "alias/memo.txt"})
+    assert target.read_bytes() == b"original"
 
 
 def test_command_requires_allowlist_and_structured_argv(executor: ToolExecutor):

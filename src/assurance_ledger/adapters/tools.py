@@ -184,11 +184,17 @@ class ToolExecutor:
                 "summary": f"写入 {path.name}（{len(data)} 字节）"}
 
     def delete_file(self, args: Mapping[str, Any]) -> dict[str, Any]:
-        path = self._path(args.get("path"))
+        value = args.get("path")
+        path = self._path(value)
+        # Unlink only the named file. Resolving a link would remove its target instead.
+        if self.workspace / value != path:
+            raise ToolViolation("拒绝通过链接或路径别名删除文件")
         if not path.exists():
             raise ToolError("目标不存在")
         if path.is_dir():
             raise ToolViolation("拒绝删除目录")
+        if not path.is_file():
+            raise ToolViolation("只允许删除普通文件")
         path.unlink()
         return {"ok": True, "path": str(path), "summary": f"删除 {path.name}"}
 

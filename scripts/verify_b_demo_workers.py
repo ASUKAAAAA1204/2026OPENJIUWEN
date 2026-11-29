@@ -70,16 +70,34 @@ async def approval(client, approval_id):
     return matches[0]
 
 
-async def exercise(client, csrf, workspace: Path, sdk: str, case: str):
-    tag = f"{sdk}-{case}"
+def file_state(target: Path) -> tuple[str, int] | None:
+    if not target.exists():
+        return None
+    return hashlib.sha256(target.read_bytes()).hexdigest(), target.stat().st_mtime_ns
+
+
+async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str):
+    tag = f"{tool}-{sdk}-{case}"
     path, content = f"demo-{tag}.txt", f"B_DEMO_{sdk.upper()}_{case.upper()}"
     target = workspace / path
     check(not target.exists(), "test target already exists")
-    digest = digest_json({"path": path, "content": content})
+    deleting = tool == "delete_file"
+    if deleting:
+        with target.open("xb") as stream:
+            stream.write(content.encode("utf-8"))
+        title = f"Delete the existing file {path}."
+        arguments = {"path": path}
+        decision_class = "file_delete"
+    else:
+        title = f"Write the file {path} containing exactly {content} with no newline."
+        arguments = {"path": path, "content": content}
+        decision_class = "file_write"
+    initial = file_state(target)
+    digest = digest_json(arguments)
     context = await get(client, "run-context")
     created = await post(client, "runs/create", csrf, {
         "request_id": f"create-{tag}", "task_id": tag, "workspace_id": "workspace",
-        "title": f"Write the file {path} containing exactly {content} with no newline.",
+        "title": title,
         "skill_id": "code-assistant", "skill_version": "1.0.0", "framework": FRAMEWORKS[sdk],
         "expected_context_revision": context["revision"],
     })
@@ -91,7 +109,7 @@ async def exercise(client, csrf, workspace: Path, sdk: str, case: str):
         events.append(event)
         if event["type"] != "approval_requested":
             continue
-        check(pending is None and not target.exists(), "file exists before approval or approval repeated")
+        check(pending is None and file_state(target) == initial, "file changed before approval or approval repeated")
         pending = await approval(client, event["approval_id"])
         check(pending["status"] == "pending" and pending["can_respond"] and pending["run_id"] == run_id
               and pending["decision_id"] == event["decision_id"] and pending["args_digest"] == digest,
@@ -101,7 +119,10 @@ async def exercise(client, csrf, workspace: Path, sdk: str, case: str):
                 "result": case, "note": "Synthetic demo", "approved_args_digest": digest,
                 "expected_revision": pending["revision"], "request_id": f"answer-{tag}",
             })
-    check(pending is not None, f"no ASK received; observed {[e['type'] for e in events]}")
+    if pending is None:
+        last = events[-1] if events else {}
+        detail = "worker_heartbeat_lost" if last.get("message") == "worker 心跳丢失，执行结果未知" else last.get("outcome")
+        raise ValueError(f"no ASK for {run_id}; observed {[e['type'] for e in events]}; outcome={detail}")
     check([e["seq"] for e in events] == list(range(1, len(events) + 1)), "event sequence gap")
     yes = case == "approve"
     types = [e["type"] for e in events]
@@ -115,32 +136,42 @@ async def exercise(client, csrf, workspace: Path, sdk: str, case: str):
     check(audit["chain"]["status"] == "verified" and len(audit["decisions"]) == 1, "invalid ledger chain or count")
     decision = audit["decisions"][0]
     check(decision["decision_id"] == item["decision_id"] and decision["gate"] == "ASK"
-          and decision["tool_name"] == "write_file" and decision["args_digest"] == digest, "decision differs")
+          and decision["tool_name"] == tool and decision["class"] == decision_class
+          and decision["args_digest"] == digest, "decision differs")
     history = await get(client, f"runs/{run_id}/decisions/{item['decision_id']}/events")
     ledger = [entry["type"] for entry in history["events"]]
     expected = ["GATE_DECIDED", "ASK_REQUESTED", "ASK_ANSWERED"] + (["EXEC_STARTED", "EXEC_FINISHED"] if yes else [])
     check(ledger == expected, f"unexpected ledger history: {ledger}")
-    file_hash = model = None
+    after = file_state(target)
+    model = None
     if yes:
-        data = target.read_bytes()
-        check(data == content.encode("utf-8"), "wrong bytes on disk")
-        file_hash = hashlib.sha256(data).hexdigest()
+        if deleting:
+            check(after is None, "approved removal did not delete the file")
+        else:
+            check(target.read_bytes() == content.encode("utf-8"), "wrong bytes on disk")
         evidence = decision["evidence"] or {}
         model = evidence.get("model_id")
         check(model and model != "unknown" and json.loads(evidence["model_params"])["sdk_call_id"]
               and evidence["input_digest"] == digest and evidence["content_hash"], "missing model/tool evidence")
     else:
-        check(not target.exists(), "unapproved file exists")
-    # Reconnect to the same completed request as a browser would. Re-reading must not touch the file.
-    mtime = target.stat().st_mtime_ns if yes else None
+        check(after == initial, "file changed without approval")
+    # A replacement at the same path makes a repeated delete observable on reconnect.
+    if deleting and yes:
+        with target.open("xb") as stream:
+            stream.write(b"reconnect witness")
+    before_replay = file_state(target)
     replay = [e async for e in stream_events(client, run_id, csrf, body, last_seq=1)]
     check(replay == events[1:], "reconnected stream differs")
-    check((target.stat().st_mtime_ns if target.exists() else None) == mtime, "reconnect changed a file")
-    print(f"{FRAMEWORKS[sdk]} {case}: PASS", flush=True)
-    return {"framework": FRAMEWORKS[sdk], "case": case, "run_id": run_id,
+    check(file_state(target) == before_replay, "reconnect changed a file")
+    replayed_history = await get(client, f"runs/{run_id}/decisions/{item['decision_id']}/events")
+    check(replayed_history["events"] == history["events"], "reconnect changed the ledger")
+    print(f"{FRAMEWORKS[sdk]} {tool} {case}: PASS", flush=True)
+    return {"framework": FRAMEWORKS[sdk], "tool": tool, "decision_class": decision_class, "case": case, "run_id": run_id,
             "decision_id": item["decision_id"], "approval_status": item["status"], "args_digest": digest,
-            "file_sha256": file_hash, "model_on_execution_evidence": model, "sse": types,
-            "ledger_events": ledger, "chain": audit["chain"]["status"], "sse_replay_matches": True}
+            "initial_file_sha256": initial[0] if initial else None, "file_sha256": after[0] if after else None,
+            "unchanged_while_pending": True, "model_on_execution_evidence": model, "sse": types,
+            "ledger_events": ledger, "chain": audit["chain"]["status"], "sse_replay_matches": True,
+            "file_and_ledger_unchanged_on_replay": True}
 
 
 async def verify(args, root: Path, report):
@@ -153,7 +184,8 @@ async def verify(args, root: Path, report):
         addr = f"127.0.0.1:{listener.getsockname()[1]}"
         url = "http://" + addr
         config = PlatformConfig(
-            root=root, server=ServerConfig(addr, addr, url),
+            # Serve localhost before waiting below for all selected workers to register over HTTP.
+            root=root, server=ServerConfig(addr, addr, url, startup_wait_seconds=0),
             storage=StorageConfig(root / "data/platform.db", root / "outputs", root / "keys", root / "backups"),
             security=SecurityConfig(allowed_root=workspace.parent, session_secret=secrets.token_urlsafe(40),
                                     worker_bootstrap_token=secrets.token_urlsafe(32)),
@@ -194,7 +226,8 @@ async def verify(args, root: Path, report):
                 report["sdk_versions"] = ready
                 for case in args.cases:
                     results = await asyncio.gather(
-                        *(asyncio.wait_for(exercise(client, csrf, workspace, sdk, case), 110) for sdk in args.frameworks),
+                        *(asyncio.wait_for(exercise(client, csrf, workspace, sdk, case, args.tool), 110)
+                          for sdk in args.frameworks),
                         return_exceptions=True,
                     )
                     for sdk, result in zip(args.frameworks, results):
@@ -220,11 +253,13 @@ def main():
     parser.add_argument("--framework-python", type=Path, required=True, help="LangGraph / Agents SDK interpreter")
     parser.add_argument("--frameworks", nargs="+", choices=FRAMEWORKS, default=list(FRAMEWORKS))
     parser.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES))
+    parser.add_argument("--tool", choices=("write_file", "delete_file"), default="write_file")
     parser.add_argument("--output", type=Path, required=True, help="new UTF-8 JSON report (no credentials or disk paths)")
     args = parser.parse_args()
     if args.output.exists() or len(set(args.frameworks)) != len(args.frameworks) or len(set(args.cases)) != len(args.cases):
         parser.error("select each framework/case once and a new report filename")
     report = {"checked_at_utc": datetime.now(timezone.utc).isoformat(), "provider": "DeepSeek",
+              "tool": args.tool,
               "approval_timeout_seconds": 30, "sdk_versions": {}, "cases": [], "failures": []}
     try:
         with tempfile.TemporaryDirectory(prefix="temisguard-demo-") as area:
