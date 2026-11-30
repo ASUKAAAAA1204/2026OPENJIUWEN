@@ -78,9 +78,33 @@ py -3.12 -m venv .venv-b-frameworks
   --output outputs/b-m2-controls-check.json
 ```
 
-同一命令把 `--model-source fixed` 换成 `--env-file .env` 即可在线验证。六种控制每框架各用一次模型调用；`resume` 每框架用三次。可追加 `--frameworks jiuwen --cases rewrite` 只验证一次 Git 改写。脚本分组执行，遇到失败会保存已完成项与失败原因，后续组可用新文件名单独运行。复跑前先查看失败发生在领取任务、等待审批还是执行工具。
+同一命令把 `--model-source fixed` 换成 `--env-file .env` 即可在线验证。六种控制每框架各用一次模型调用，`resume` 每框架用三次。可追加 `--frameworks jiuwen --cases rewrite` 只验证一次 Git 改写。使用 `--output` 时，脚本在首个失败组后保存结果。使用 `--evidence-dir` 时，各独立场景会继续运行，失败逐项记入报告。复跑前先查看失败发生在领取任务、等待审批还是执行工具。
 
 测试 SDK 并发时，用该框架所在环境运行 `scripts/verify_b_sdk_isolation.py --framework "openJiuwen" --output outputs/b-jiuwen-isolation.json`，另两个框架名为 `LangGraph`、`OpenAI Agents SDK`。测量纯 Gate 使用中央环境运行 `scripts/bench_platform.py --mode gate --gates 2000 --output outputs/b-gate.json`。
+
+## 11 月 30 日的离线演示证据
+
+要核对本次 Demo，下载本分支，在项目的 Python 3.12 平台环境中执行下面两行。第一行解开证据包，第二行读取包内公钥和签名。整个过程可以断网，电脑上也无需配置 DeepSeek 或启动工作台。[本轮证据包](../reviews/baseline/b-demo-signed-20261130.zip)
+
+```powershell
+python -m zipfile -e docs/reviews/baseline/b-demo-signed-20261130.zip outputs/b-demo-review
+python scripts/verify_b_demo_evidence.py outputs/b-demo-review --report-sha256 342648768b97207f1b0b418ac7512b8852b7ae2b5fe142d7ec13e90ff415d176
+```
+
+总共覆盖 **39/39 个不同的框架与场景组合、45 个决策、237 条账本事件**。本次在线调用使用 DeepSeek，三个 worker 分别是官方 openJiuwen `0.1.20.post1`、LangGraph `1.2.22` 和 OpenAI Agents SDK `0.25.0`。
+
+| 要核对的行为 | 包内目录 | 实测结果 |
+| --- | --- | --- |
+| 申请写文件，分别批准、拒绝、超时 | `write/` | 三框架共 9 次，只有 3 次批准写入了文件 |
+| 申请删除已有文件，分别批准、拒绝、超时 | `delete/` | 三框架共 9 次，6 次拒绝或超时保留原文件 |
+| 拦截写入、批准后执行失败、允许版本查询 | `controls-first/` | 9 次有完整签名记录。首批另有 3 次 Git 用例在发出工具请求前结束 |
+| Git 改写、通知、审批中取消、三段两次续跑 | `controls-next/` | 12 次通过，含重新执行的 3 次 Git 用例。逐次失败原因见首批报告，首批记录不足以确定根因 |
+
+正常汇总会显示 `COVERAGE_COMPLETE`、`signed_exports: 39`、`incomplete_batches: 1`、`reported_failures: 3`。同一场景跨批复跑按一次覆盖计数。首批单独验收会返回 `INCOMPLETE`。用例使用预设任务和程序化审批，M5 的真实使用与人工标注另行统计。
+
+亲自读一例时，打开 `delete/report.json`，选 `framework` 为 `openJiuwen`、`case` 为 `reject` 的那一条。沿它的 `run_id` 进入同名目录，打开 `events.jsonl`，可按同一个 `decision_id` 找到 `GATE_DECIDED`、`ASK_REQUESTED`、`ASK_ANSWERED`。最后一条的 `result` 是 `reject`，这次运行的执行开始事件数为零。再对照报告里的 `initial_file_sha256` 和 `file_sha256`，能看到演示脚本在拒绝前后从磁盘读到了相同的内容。签名覆盖平台导出的事件和快照；文件、Git 接收端与通知接收端的实际观测保存在批次报告中。
+
+以后生成新样本时，把上文的 `--output 文件名` 换成 `--evidence-dir 新目录`，仍可用 `--cases` 和 `--frameworks` 指定场景。脚本通过平台现有的授权导出接口取回每次运行的原始 JSONL 与检查点，将 `report_sha256` 打印到终端。把这个指纹随交接记录单独保存，收件人用相同的离线命令核对新目录即可。演示签名私钥只存在于此次验证的临时平台中。每个批次的公钥、报告和运行证据一起交付。
 
 ## 演示部署的工具配置
 
@@ -103,6 +127,6 @@ Git 的本机目标是授权工作根以外的裸仓库，远端目标使用 HTT
 ## 团队接入
 
 - D 在本机平台配置中按 `configs/platform.example.toml` 设置解释器路径、启用相应 worker 和 `server.start_workers`，在启动中央服务前设置 `MODEL_ENV_FILE` 为本机配置文件的绝对路径。前端沿用已有的创建运行、执行事件流、审批应答和审计详情接口。用一个新的任务编号走一遍页面，检查同意后文件出现、拒绝或超时后文件未创建。默认 Docker 镜像还需另行配置 worker 环境才能演示实时模型。
-- A/C 可用报告中的运行编号、决策编号及参数摘要核对样本结构。在自己启动的实例上重跑能得到新的样本；需要将本机审计数据提供给独立校验时，在同一实例内导出。报告里的批准样本包含文件 SHA-256，账本输出摘要另行绑定工具结果快照，两者校验的对象不同。
+- A/C 可以直接用上面的证据包复核 11 月 30 日的原始样本；更早的摘要仍可用作对照。在新实例重跑会生成新的导出。报告中记录的文件 SHA-256 来自磁盘读取，账本输出摘要绑定工具结果快照。
 - A 可按上面的领取前失败记录排查中央恢复扫描。正式父子委派等待可由 worker 调用、绑定父决策且能防止重复创建的子运行接口。当前公开的创建接口使用用户登录会话，支持带 `parent_run_id` 创建子运行；B 可在 worker 接口就绪后完成原生委派实测。
 - 团队提供受控测试远端与允许的分支后，B 可复验一次真实 HTTPS 发布。B/C 的 M5 仍需采集至少 100 次真实受控运行并由人标注。此页的预设任务和程序化审批仅计入 M2 验证。

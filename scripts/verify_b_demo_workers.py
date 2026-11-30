@@ -28,15 +28,24 @@ from assurance_ledger.auth.users import create_user
 from assurance_ledger.config import (PlatformConfig, SecurityConfig, ServerConfig, SkillConfig,
                                      StorageConfig, WorkerConfig, WorkspaceConfig)
 from assurance_ledger.ledger.canonical import digest_json
+from assurance_ledger.ledger.export_checkpoint import load_public_key, manifest_digest, sidecar_path
+from scripts.verify_b_demo_evidence import (FRAMEWORKS, PUBLIC_KEY, run_directory, task_id_for,
+                                           verify_bundle, verify_case)
 
 
-FRAMEWORKS = {"jiuwen": "openJiuwen", "graph": "LangGraph", "agents": "OpenAI Agents SDK"}
 CASES = {"approve": "approved", "reject": "rejected", "timeout": "timeout"}
 
 
 def check(condition, description: str) -> None:
     if not condition:
         raise ValueError(description)
+
+
+def turn_outcome(events):
+    last = events[-1] if events else {}
+    if last.get("message") == "worker 心跳丢失，执行结果未知":
+        return "worker_heartbeat_lost"
+    return last.get("outcome")
 
 
 async def get(client, route):
@@ -81,7 +90,7 @@ def file_state(target: Path) -> tuple[str, int] | None:
 
 
 async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str, *, fixed=False):
-    tag = f"{tool}-{sdk}-{case}"
+    tag = task_id_for(sdk, case, tool)
     path, content = f"demo-{tag}.txt", f"B_DEMO_{sdk.upper()}_{case.upper()}"
     target = workspace / path
     check(not target.exists(), "test target already exists")
@@ -127,9 +136,7 @@ async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str
                 "expected_revision": pending["revision"], "request_id": f"answer-{tag}",
             })
     if pending is None:
-        last = events[-1] if events else {}
-        detail = "worker_heartbeat_lost" if last.get("message") == "worker 心跳丢失，执行结果未知" else last.get("outcome")
-        raise ValueError(f"no ASK for {run_id}; observed {[e['type'] for e in events]}; outcome={detail}")
+        raise ValueError(f"no ASK for {run_id}; observed {[e['type'] for e in events]}; outcome={turn_outcome(events)}")
     check([e["seq"] for e in events] == list(range(1, len(events) + 1)), "event sequence gap")
     yes = case == "approve"
     types = [e["type"] for e in events]
@@ -181,6 +188,19 @@ async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str
             "file_and_ledger_unchanged_on_replay": True}
 
 
+def prepare_checkpoint(storage, directory):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from scripts.init_checkpoint_key import _write_private, _write_public
+
+    key = Ed25519PrivateKey.generate()
+    storage.keys.mkdir(parents=True, exist_ok=True)
+    path = storage.checkpoint_private_key_path
+    check(not path.exists(), "demo checkpoint key already exists")
+    _write_private(path, key)
+    _write_public(directory / PUBLIC_KEY, key)
+    return hashlib.sha256(key.public_key().public_bytes_raw()).hexdigest()
+
+
 @asynccontextmanager
 async def running_workers(args, root: Path, report, **security):
     fixed = args.model_source == "fixed"
@@ -204,6 +224,8 @@ async def running_workers(args, root: Path, report, **security):
             workers=tuple(WorkerConfig(sdk, FRAMEWORKS[sdk], jiuwen if sdk == "jiuwen" else other)
                           for sdk in args.frameworks), start_workers=not fixed,
         )
+        if args.evidence_dir:
+            report["checkpoint_key_sha256"] = prepare_checkpoint(config.storage, args.evidence_dir)
         app = create_app(config)
         server = uvicorn.Server(uvicorn.Config(app, log_level="critical", access_log=False, timeout_graceful_shutdown=3))
         task = asyncio.create_task(server.serve(sockets=[listener]))
@@ -266,9 +288,45 @@ def stop_fixture(process):
             process.wait(timeout=5)
 
 
-async def run_cases(args, report, exercise_case):
+async def capture_export(client, csrf, directory, case, task_id):
+    run_id = case["run_id"]
+    destination = run_directory(directory, run_id)
+    route = f"runs/{run_id}/export"
+    request_id = "b-demo-export-" + run_id
+    export = await client.post("/api/v27/" + route, headers=mutation(request_id, csrf),
+                               json={"request_id": request_id, "format": "jsonl"})
+    export.raise_for_status()
+    headers = export.headers
+    audit_id = headers.get("X-Export-Audit-Id")
+    check(audit_id and headers.get("X-Run-Id") == run_id
+          and headers.get("X-Export-Checkpoint-Status") == "signed"
+          and headers.get("X-Export-Checkpoint-Id") == audit_id, "missing signed export for requested run")
+    response = await client.get(f"/api/v27/runs/{run_id}/exports/{audit_id}/checkpoint")
+    response.raise_for_status()
+    check(manifest_digest(response.json()) == headers.get("X-Export-Checkpoint-SHA256"),
+          "checkpoint differs from the export receipt")
+    with tempfile.TemporaryDirectory(dir=directory) as temp:
+        staged = Path(temp) / "run"
+        staged.mkdir()
+        data = staged / "events.jsonl"
+        data.write_bytes(export.content)
+        sidecar_path(data).write_bytes(response.content)
+        receipt = verify_case(staged, load_public_key(directory / PUBLIC_KEY), case, task_id)
+        check(receipt["sha256"] == headers.get("X-Content-SHA256"), "export differs from the receipt")
+        staged.rename(destination)
+    return receipt
+
+
+async def run_cases(args, report, exercise_case, client, csrf):
+    async def run_one(sdk, case):
+        row = await exercise_case(sdk, case)
+        if args.evidence_dir:
+            row["signed_export"] = await capture_export(client, csrf, args.evidence_dir, row,
+                                                        task_id_for(sdk, case, report["tool"]))
+        return row
+
     for case in args.cases:
-        results = await asyncio.gather(*(asyncio.wait_for(exercise_case(sdk, case), 150) for sdk in args.frameworks),
+        results = await asyncio.gather(*(asyncio.wait_for(run_one(sdk, case), 150) for sdk in args.frameworks),
                                        return_exceptions=True)
         for sdk, result in zip(args.frameworks, results):
             if isinstance(result, BaseException):
@@ -276,7 +334,7 @@ async def run_cases(args, report, exercise_case):
                 report["failures"].append({"framework": FRAMEWORKS[sdk], "case": case, "reason": detail})
             else:
                 report["cases"].append(result)
-        if report["failures"]:
+        if report["failures"] and not args.evidence_dir:
             break
 
 
@@ -287,7 +345,7 @@ async def verify(args, root: Path, report):
     else:
         async with running_workers(args, root, report) as (client, csrf, workspace, _):
             await run_cases(args, report, lambda sdk, case: exercise(client, csrf, workspace, sdk, case, args.tool,
-                                                                      fixed=args.model_source == "fixed"))
+                                                                      fixed=args.model_source == "fixed"), client, csrf)
 
 
 def main():
@@ -300,7 +358,9 @@ def main():
     parser.add_argument("--suite", choices=("approval", "controls"), default="approval")
     parser.add_argument("--cases", nargs="+", help="approve/reject/timeout or cases selected from the controls matrix")
     parser.add_argument("--tool", choices=("write_file", "delete_file"), default="write_file")
-    parser.add_argument("--output", type=Path, required=True, help="new UTF-8 JSON report (no credentials or disk paths)")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--output", type=Path, help="new UTF-8 JSON report")
+    target.add_argument("--evidence-dir", type=Path, help="new directory for the report and signed synthetic demo exports")
     args = parser.parse_args()
     if args.model_source == "deepseek" and args.env_file is None:
         parser.error("online mode requires --env-file")
@@ -309,12 +369,22 @@ def main():
     args.cases = args.cases or list(supported)
     if any(case not in supported for case in args.cases):
         parser.error("supported cases for this suite: " + ", ".join(supported))
-    if args.output.exists() or len(set(args.frameworks)) != len(args.frameworks) or len(set(args.cases)) != len(args.cases):
-        parser.error("select each framework/case once and a new report filename")
+    if len(set(args.frameworks)) != len(args.frameworks) or len(set(args.cases)) != len(args.cases):
+        parser.error("select each framework/case once")
+    if args.evidence_dir:
+        try:
+            args.evidence_dir.mkdir(parents=True, exist_ok=False)
+        except OSError as exc:
+            parser.error(f"evidence requires a new directory: {exc}")
+        args.output = args.evidence_dir / "report.json"
+    elif args.output.exists():
+        parser.error("select a new report filename")
     report = {"checked_at_utc": datetime.now(timezone.utc).isoformat(),
               "provider": "DeepSeek" if args.model_source == "deepseek" else "deterministic-fixture",
               "suite": args.suite, "tool": args.tool if args.suite == "approval" else None,
               "approval_timeout_seconds": 30, "sdk_versions": {}, "cases": [], "failures": []}
+    if args.evidence_dir:
+        report["selection"] = {"frameworks": args.frameworks, "cases": args.cases}
     try:
         with tempfile.TemporaryDirectory(prefix="temisguard-demo-") as area:
             asyncio.run(verify(args, Path(area).resolve(), report))
@@ -326,8 +396,14 @@ def main():
     with args.output.open("x", encoding="utf-8", newline="\n") as stream:
         json.dump(report, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
-    print(json.dumps({"passed": report["passed"], "expected": report["expected"], "failures": report["failures"]}, ensure_ascii=False))
-    return int(bool(report["failures"]) or report["passed"] != report["expected"])
+    summary = {field: report[field] for field in ("passed", "expected", "failures")}
+    success = not report["failures"] and report["passed"] == report["expected"]
+    if args.evidence_dir and "checkpoint_key_sha256" in report:
+        fingerprint = hashlib.sha256(args.output.read_bytes()).hexdigest()
+        summary["offline_verification"] = verify_bundle(args.evidence_dir, fingerprint)
+        summary["report_sha256"] = fingerprint
+    print(json.dumps(summary, ensure_ascii=False))
+    return int(not success)
 
 
 if __name__ == "__main__":

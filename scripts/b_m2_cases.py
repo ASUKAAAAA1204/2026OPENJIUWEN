@@ -17,8 +17,9 @@ from assurance_ledger.ledger.snapshots import SnapshotStore
 from assurance_ledger.ledger.writer import read_connection
 from assurance_ledger.policy.table import PolicyTable, default_configuration
 from scripts.verify_b_demo_workers import (FRAMEWORKS, approval, check, file_state, get, post, run_cases,
-                                          running_workers, stream_events)
+                                          running_workers, stream_events, turn_outcome)
 from scripts.b_m2_fixture_worker import save_plan
+from scripts.verify_b_demo_evidence import task_id_for
 
 
 @dataclass(frozen=True)
@@ -108,7 +109,7 @@ def output_snapshot(platform, decision):
 
 
 async def resume_case(client, csrf, workspace, platform, sdk, fixed):
-    tag = "b-segments-" + sdk
+    tag = task_id_for(sdk, "resume")
     target = workspace / (tag + ".txt")
     target.write_bytes(b"three segment fixture")
     initial = file_state(target)
@@ -147,7 +148,8 @@ async def resume_case(client, csrf, workspace, platform, sdk, fixed):
         intents = [e for e in events if e["type"] == "tool_intent"]
         states = [(event["type"], event.get("outcome")) for event in events]
         check(len(intents) == 1 and events[0]["type"] == "turn_started" and events[-1]["type"] ==
-              ("turn_completed" if segment == 3 else "turn_failed"), f"{run_id}: unexpected segment {segment} events {states}")
+              ("turn_completed" if segment == 3 else "turn_failed"),
+              f"{run_id}: unexpected segment {segment} events {states}, outcome={turn_outcome(events)}")
         check(file_state(target) == (None if segment == 3 else initial), "incorrect file state after resume")
         decision_id = intents[0]["decision_id"]
         history = (await get(client, route + f"/decisions/{decision_id}/events"))["events"]
@@ -166,7 +168,7 @@ async def resume_case(client, csrf, workspace, platform, sdk, fixed):
 
 
 async def exercise_control(client, csrf, workspace, platform, mirror, receiver, received, commit, sdk, case, fixed):
-    tag = f"b-{case}-{sdk}"
+    tag = task_id_for(sdk, case)
     target = workspace / (tag + ".txt")
     backup = target.with_suffix(".saved")
     message = "M2_" + sdk.upper()
@@ -233,7 +235,7 @@ async def exercise_control(client, csrf, workspace, platform, mirror, receiver, 
                 "approved_args_digest": pending["args_digest"], "result": "approve"})
 
     types = [event["type"] for event in events]
-    check(types.count("tool_intent") == 1, f"{run_id}: expected one intent; observed {types}")
+    check(types.count("tool_intent") == 1, f"{run_id}: expected one intent; observed {types}, outcome={turn_outcome(events)}")
     check((pending is not None) == (case_spec.gate == "ASK"), "wrong approval count")
     success = case in ("allow", "notice", "rewrite")
     audit = await get(client, route + "/audit")
@@ -327,4 +329,4 @@ async def control_matrix(args, root: Path, report):
                     return await resume_case(client, csrf, workspace, platform, sdk, args.model_source == "fixed")
                 return await exercise_control(client, csrf, workspace, platform, mirror, url, received, commit,
                                               sdk, case, args.model_source == "fixed")
-            await run_cases(args, report, exercise_case)
+            await run_cases(args, report, exercise_case, client, csrf)
