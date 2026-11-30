@@ -69,6 +69,9 @@ class FrameworkAdapter(Protocol):
     name: str
     version: str
 
+    @property
+    def registered_tools(self) -> tuple[str, ...]: ...
+
     async def run_turn(self, request: TurnRequest,
                        hooks: TurnHooks) -> TurnResult: ...
 

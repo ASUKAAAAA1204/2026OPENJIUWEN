@@ -1,0 +1,106 @@
+{
+  "previous_pr_commit": "d142e8ad236033c16adaaf76a09c98d698ab6b57",
+  "official_sdk": "0.1.20.post1",
+  "optional_sdk": "0.1.20.post1+temis.1",
+  "official_source_sha256": "ba98af23a858fc3d17e27e4420f0e158e65a5eed121810d312739a608e957ad4",
+  "patches_sha256": {
+    "sdk.patch": "bb22797b5d51ffe4ea98747e1ef5da9c51d63f96d162c2f45c742d8f9f086d3a",
+    "platform.patch": "deadf81974e407dbc55739a20d2bece29b32efb978682a6502add6225cbf1159"
+  },
+  "candidate_wheels_sha256": {
+    "windows": "4aa8767437f9dd5e8a0b91a8f9307e2dc1c17885f30ec1f33a270528c0b24117",
+    "ubuntu": "96f07a1a05200d33fe8fa38c11ed9c3c472c5a5dbfde7dfd9e87dcd407352b72"
+  },
+  "official_deprecation_occurrences": {
+    "pydantic_class_config": 2,
+    "sqlalchemy_declarative_mixin": 3,
+    "pydantic_field_enum": 8
+  },
+  "suites": [
+    {
+      "system": "Windows",
+      "python": "3.12.14",
+      "sdk": "0.1.20.post1",
+      "wheel": "official",
+      "warnings_as_errors": false,
+      "passed": 1205,
+      "skipped": 3,
+      "failed": 0,
+      "warnings": 13,
+      "junit_sha256": "d18e5c2e86feeaa9ec1dded09be631f00a3c426db81538d62447a81ea41901a9"
+    },
+    {
+      "system": "Ubuntu 24.04.4 LTS (WSL)",
+      "python": "3.12.3",
+      "sdk": "0.1.20.post1",
+      "wheel": "official",
+      "warnings_as_errors": false,
+      "passed": 1208,
+      "skipped": 0,
+      "failed": 0,
+      "warnings": 13,
+      "junit_sha256": "1e7b63ef6b5d98d54be2ec42590c862d5e8c5df7f9a32f7b20148d63a6f15ee7"
+    },
+    {
+      "system": "Windows",
+      "python": "3.12.14",
+      "sdk": "0.1.20.post1+temis.1",
+      "wheel": "windows",
+      "warnings_as_errors": true,
+      "passed": 1205,
+      "skipped": 3,
+      "failed": 0,
+      "warnings": 0,
+      "junit_sha256": "b67dde1838447f1d9edd765a5bcbc8f4622ff775a0c5c7364570731240441e62"
+    },
+    {
+      "system": "Ubuntu 24.04.4 LTS (WSL)",
+      "python": "3.12.3",
+      "sdk": "0.1.20.post1+temis.1",
+      "wheel": "ubuntu",
+      "warnings_as_errors": true,
+      "passed": 1208,
+      "skipped": 0,
+      "failed": 0,
+      "warnings": 0,
+      "junit_sha256": "53b7dd3c828dd646b69a38fc40d4a7e2cd0279986655d03218194f3600b1a626"
+    }
+  ],
+  "common_test_inventory": {
+    "count": 1208,
+    "format": "Sorted UTF-8 JUnit classname::name values, each followed by LF",
+    "sha256": "231ebe9527f4e928d9a416ce09cf0fea4ac3c875b9bd07a0e3e06ec2a1826be0",
+    "windows_only_skips_executed_on_ubuntu": [
+      "tests.platform.test_command_limits::test_command_resource_limit_posix",
+      "tests.test_c_snapshot_paths::test_database_rejects_symlinked_snapshot_file",
+      "tests.test_c_v27_m1::test_bundle_rejects_symlink_snapshot"
+    ]
+  },
+  "sdk_behavior_checks": {
+    "official": {
+      "passed": 4,
+      "warnings": 9
+    },
+    "candidate": {
+      "passed": 4,
+      "warnings_as_errors": true,
+      "warnings": 0
+    }
+  },
+  "candidate_worker": {
+    "sdk": "0.1.20.post1+temis.1",
+    "model": "deterministic-fixture",
+    "concurrent_native_callbacks": 10,
+    "independent_workspace_files": 10,
+    "case": "allow",
+    "tool": "run_command",
+    "run_id": "RUN-D12CD5574273A57F7CF3D8D7",
+    "decision_id": "DEC-6ab4ed9b7dfe2202d6bf72bd176f74a2f55e4c49616b217aefd3795d6598bff9",
+    "gate": "ALLOW",
+    "observation": {
+      "version_output": "Python 3.12.3"
+    },
+    "chain": "verified",
+    "replay_matches": true
+  }
+}

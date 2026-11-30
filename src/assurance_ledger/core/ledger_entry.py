@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import List, Optional
 from pydantic import BaseModel, Field
 
+from ._timestamps import utc_now_without_offset
 from .evidence import EvidenceBundle, Adjudication
 from .types import DebtType, ClaimStatus
 
@@ -25,7 +26,7 @@ class DebtItem(BaseModel):
     type: DebtType
     reason_code: str
     amount_cu: Optional[float] = None  # 补上这个债务需要多少 CU
-    recorded_at: datetime = Field(default_factory=datetime.utcnow)
+    recorded_at: datetime = Field(default_factory=utc_now_without_offset)
 
 
 class Decision(BaseModel):
@@ -40,7 +41,7 @@ class Decision(BaseModel):
     reason_code: Optional[str] = None  # block / accept_with_grade 时必填
     budget_snapshot: Optional[dict] = None
     waiver_record: Optional[dict] = None  # 若有豁免：{who, when, reason, expiry}
-    made_at: datetime = Field(default_factory=datetime.utcnow)
+    made_at: datetime = Field(default_factory=utc_now_without_offset)
 
 
 class LedgerEntry(BaseModel):

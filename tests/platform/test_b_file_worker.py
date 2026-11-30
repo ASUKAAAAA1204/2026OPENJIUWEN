@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
-from assurance_ledger.adapters.base import Denied
-from assurance_ledger.adapters.file_turn import ModelTurnError, parse_step
+from assurance_ledger.adapters.base import Denied, IntentOutcome, TurnRequest
+from assurance_ledger.adapters.file_turn import FileAdapter, ModelStep, ModelTurnError, parse_step
 from assurance_ledger.ledger.canonical import digest_json
 from assurance_ledger.workers.protocol import CentralError, WorkerHooks
 
@@ -27,6 +28,72 @@ def test_model_requires_exactly_one_registered_file_call():
     action.function.arguments = '{"path":"one","path":"two","content":"ok"}'
     with pytest.raises(ModelTurnError):
         parse_step(reply)
+
+
+@pytest.mark.parametrize(("tool", "arguments", "valid"), [
+    ("delete_file", {"path": "memo.txt"}, True),
+    ("delete_file", {"path": "memo.txt", "content": ""}, False),
+    ("delete_file", {"path": "   "}, False),
+    ("delete_file", {"path": ["memo.txt"]}, False),
+    ("write_file", {"path": "memo.txt"}, False),
+    ("other_tool", {"path": "memo.txt"}, False),
+])
+def test_model_binds_the_operation_to_its_own_schema(tool, arguments, valid):
+    action = SimpleNamespace(type="function", id="call_x",
+                             function=SimpleNamespace(name=tool, arguments=json.dumps(arguments)))
+    choice = SimpleNamespace(message=SimpleNamespace(content="", tool_calls=[action]), finish_reason="tool_calls")
+    reply = SimpleNamespace(choices=[choice], model="fixture")
+    if valid:
+        assert parse_step(reply) == ModelStep("fixture", "", "call_x", arguments, tool)
+    else:
+        with pytest.raises(ModelTurnError):
+            parse_step(reply)
+
+
+def file_request(tmp_path):
+    return TurnRequest("turn", "run", 1, "Delete memo.txt", "test", "workspace", str(tmp_path), "skill", "1")
+
+
+@pytest.mark.parametrize("mismatch", ["tool", "path"])
+def test_sdk_cannot_substitute_the_model_operation_or_path(tmp_path, mismatch):
+    target = tmp_path / "memo.txt"
+    target.write_bytes(b"original")
+    step = ModelStep("fixture", "", "call_x", {"path": target.name}, "delete_file")
+
+    async def dispatch(turn_id, choose, handlers):
+        await choose()
+        if mismatch == "tool":
+            await handlers["write_file"](target.name, "")
+        else:
+            await handlers["delete_file"]("other.txt")
+
+    hooks = SimpleNamespace(guarded_call=AsyncMock())
+    adapter = FileAdapter("test", "1", tmp_path, AsyncMock(return_value=step), dispatch)
+    with pytest.raises(ValueError, match="不一致"):
+        asyncio.run(adapter.run_turn(file_request(tmp_path), hooks))
+    hooks.guarded_call.assert_not_called()
+    assert target.read_bytes() == b"original"
+
+
+def test_approved_missing_file_records_failed_execution(tmp_path):
+    args = {"path": "memo.txt"}
+    step = ModelStep("fixture", "", "call_x", args, "delete_file")
+
+    async def dispatch(turn_id, choose, handlers):
+        selected = await choose()
+        return selected.call_id, await handlers[selected.tool_name](**selected.arguments)
+
+    async def approve(name, arguments, decision_class, decision_id):
+        assert (name, arguments, decision_class) == ("delete_file", args, "file_delete")
+        return IntentOutcome(decision_id, "attempt", "ASK", True, arguments, args_digest=digest_json(arguments))
+
+    hooks = SimpleNamespace(guarded_call=approve, report_result=AsyncMock(), emit=AsyncMock())
+    adapter = FileAdapter("test", "1", tmp_path, AsyncMock(return_value=step), dispatch)
+    result = asyncio.run(adapter.run_turn(file_request(tmp_path), hooks))
+    assert result.outcome == "failed" and "删除" in result.message
+    hooks.report_result.assert_awaited_once()
+    assert hooks.report_result.await_args.args[1:3] == ("attempt", "EXEC_FAILED")
+    assert not (tmp_path / "memo.txt").exists()
 
 
 def test_ask_continues_after_an_empty_poll_and_binds_the_approved_arguments():

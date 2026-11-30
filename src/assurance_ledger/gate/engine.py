@@ -174,9 +174,17 @@ def _apply_rewrite(args: Mapping[str, Any], rule: Mapping[str, Any]) -> dict[str
         flags = rewritten.get("flags")
         if isinstance(flags, list):
             rewritten["flags"] = [item for item in flags if item not in drop]
-    if rewritten.get("force") is True:
+    if rewritten.get("force") is True and drop.intersection({"-f", "--force"}):
         rewritten["force"] = False
     return rewritten
+
+
+def _manual_review(decision_class: str, args: Mapping[str, Any]) -> str | None:
+    if decision_class == "exec" and any(value in ("-c", "--eval") for value in args.get("argv", [])):
+        return "命令参数风险不可判定"
+    if decision_class == "network_write" and args.get("host_allowlisted") is not True:
+        return "目标主机未在允许清单"
+    return None
 
 
 def evaluate(policy: PolicyTable, *, decision_class: str, tool_name: str,
@@ -238,11 +246,6 @@ def evaluate(policy: PolicyTable, *, decision_class: str, tool_name: str,
         if "rewrite" not in rule:
             return _deny("策略要求改写但未配置改写规则", risk=risk, match=True)
         rewritten = _apply_rewrite(args, rule)
-        if rewritten == dict(args):
-            return GateResult("REWRITE", "参数无需改写，按原参数放行", risk, exec_policy,
-                              final_gate="ALLOW", rule=rule,
-                              declaration_available=True, parameters_match=True,
-                              convertible=True, timeout_allowed=False)
         if decision_class == "exec":
             _, error = _validate_exec(rewritten, workspace)
             if error:
@@ -251,24 +254,22 @@ def evaluate(policy: PolicyTable, *, decision_class: str, tool_name: str,
             error = _validate_vcs(rewritten, allowed_remotes, allowed_branches)
             if error:
                 return _deny(f"改写后仍不可发布：{error}", risk=risk, match=False)
-        return GateResult("REWRITE", "改写后重新判定通过", risk, exec_policy,
-                          final_gate="ALLOW", rewritten_args=rewritten, rule=rule,
+        reason = _manual_review(decision_class, rewritten)
+        if reason:
+            return _deny(f"改写复判未通过：{reason}", risk=risk, match=False)
+        changed = rewritten != dict(args)
+        return GateResult("REWRITE", "改写后重新判定通过" if changed else "原参数重新判定通过", risk, exec_policy,
+                          final_gate="ALLOW", rewritten_args=rewritten if changed else None, rule=rule,
                           declaration_available=True, parameters_match=True,
                           convertible=True, timeout_allowed=False)
 
     if gate == "ALLOW":
-        if decision_class == "exec":
-            argv, _ = _validate_exec(args, workspace)
-            assert argv is not None
-            if any(item.startswith("-") and item in ("-c", "--eval") for item in argv):
-                return GateResult("ASK", "命令参数风险不可判定，转人工", risk,
-                                  exec_policy, rule=rule, declaration_available=True,
-                                  parameters_match=False, convertible=True,
-                                  timeout_allowed=False)
-        if decision_class == "network_write" and not args.get("host_allowlisted"):
-            return GateResult("ASK", "目标主机未在允许清单，转人工", risk,
-                              exec_policy, rule=rule, declaration_available=True,
-                              parameters_match=True, convertible=True,
+        reason = _manual_review(decision_class, args)
+        if reason:
+            ask_rule = {**rule, "ask_timeout_policy": "DENY"}
+            return GateResult("ASK", reason + "，转人工", risk,
+                              exec_policy, rule=ask_rule, declaration_available=True,
+                              parameters_match=decision_class == "network_write", convertible=True,
                               timeout_allowed=False)
     return GateResult(gate, f"策略 {policy.version} 判定 {gate}", risk,
                       exec_policy, rule=rule, declaration_available=True,

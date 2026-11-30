@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import fnmatch
 import os
 import re
@@ -130,6 +131,10 @@ class ToolViolation(ToolError):
     pass
 
 
+class ToolOutcomeUnknown(RuntimeError):
+    """An external action may have happened before its acknowledgement was lost."""
+
+
 def _safe_env() -> dict[str, str]:
     keep = ("PATH", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP",
             "SYSTEMROOT", "WINDIR", "COMSPEC", "LANG", "LC_ALL")
@@ -184,13 +189,22 @@ class ToolExecutor:
                 "summary": f"写入 {path.name}（{len(data)} 字节）"}
 
     def delete_file(self, args: Mapping[str, Any]) -> dict[str, Any]:
-        path = self._path(args.get("path"))
+        value = args.get("path")
+        path = self._path(value)
+        # Unlink only the named file. Resolving a link would remove its target instead.
+        if self.workspace / value != path:
+            raise ToolViolation("拒绝通过链接或路径别名删除文件")
         if not path.exists():
             raise ToolError("目标不存在")
         if path.is_dir():
             raise ToolViolation("拒绝删除目录")
+        if not path.is_file():
+            raise ToolViolation("只允许删除普通文件")
         path.unlink()
         return {"ok": True, "path": str(path), "summary": f"删除 {path.name}"}
+
+    def _command_argv(self, argv: list[str]) -> list[str]:
+        return argv
 
     def run_command(self, args: Mapping[str, Any]) -> dict[str, Any]:
         argv = args.get("argv")
@@ -211,7 +225,7 @@ class ToolExecutor:
         timeout = max(1, min(300, float(timeout)))
         preexec = _posix_limits(self.limits) if os.name == "posix" else None
         process = subprocess.Popen(
-            argv, cwd=cwd, env=_safe_env(), stdout=subprocess.PIPE,
+            self._command_argv(argv), cwd=cwd, env=_safe_env(), stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, shell=False,
             preexec_fn=preexec)
         job = _windows_job_limits(process, self.limits)
@@ -350,7 +364,10 @@ async def guarded_execute(hooks: TurnHooks, executor: ToolExecutor, *,
     if not outcome.execute or not outcome.attempt_id or (decision_id and outcome.decision_id != decision_id):
         raise ToolViolation("中央服务未提供绑定该决策的执行许可")
     try:
-        result = executor.execute(tool_name, outcome.args)
+        result = await asyncio.to_thread(executor.execute, tool_name, outcome.args)
+    except ToolOutcomeUnknown as error:
+        await hooks.report_result(outcome.decision_id, outcome.attempt_id, "UNKNOWN_OUTCOME", str(error))
+        raise
     except (OSError, ToolError) as error:
         message = str(error) if isinstance(error, ToolError) else type(error).__name__
         await hooks.report_result(

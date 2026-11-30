@@ -10,9 +10,12 @@ import asyncio
 import importlib
 import json
 import signal
+from contextlib import suppress
 
-from ..adapters.base import AdapterUnavailable, Denied, TurnRequest, load_adapter
-from .protocol import CentralClient, CentralError, WorkerHooks, load_settings
+import httpx
+
+from ..adapters.base import AdapterUnavailable, Denied, TurnRequest, TurnResult, load_adapter
+from .protocol import CentralClient, CentralError, TurnCancelled, WorkerHooks, load_settings
 
 HEARTBEAT_SECONDS = 5
 CLAIM_RETRY_SECONDS = 1
@@ -25,7 +28,7 @@ async def _heartbeat(client: CentralClient, worker_id: str,
         try:
             await client.heartbeat(worker_id)
             failures = 0
-        except (CentralError, OSError):
+        except (CentralError, OSError, httpx.TransportError):
             failures += 1
             if failures >= 3:
                 stop.set()
@@ -36,9 +39,54 @@ async def _heartbeat(client: CentralClient, worker_id: str,
             pass
 
 
-async def run(framework: str) -> int:
+async def controlled_turn(adapter, request: TurnRequest, hooks: WorkerHooks) -> TurnResult:
+    task = asyncio.create_task(adapter.run_turn(request, hooks))
+
+    async def monitor():
+        while not task.done():
+            try:
+                state = await hooks.client.control(request.turn_id)
+            except (httpx.TransportError, CentralError):
+                await asyncio.sleep(CLAIM_RETRY_SECONDS)
+                continue
+            if state.get("turn_id") == request.turn_id and state.get("cancel_requested") is True:
+                hooks.cancel_requested = True
+                # Once an intent is in flight, the central transaction arbitrates permission vs cancellation.
+                # A granted tool must finish reporting its real outcome, even when cancel arrives later.
+                if not hooks.intent_submitted:
+                    await adapter.cancel(request.turn_id)
+                    task.cancel()
+                return
+
+    control_task = asyncio.create_task(monitor())
+    cancelled = TurnResult("cancelled", "运行已取消。")
     try:
-        adapter = load_adapter(framework)
+        return await task
+    except TurnCancelled:
+        return cancelled
+    except asyncio.CancelledError:
+        if hooks.cancel_requested:
+            return cancelled
+        raise
+    except CentralError as exc:
+        if exc.status == 409 and exc.code == "DECISION_CONFLICT":
+            state = await hooks.client.control(request.turn_id, timeout=0)
+            if state.get("turn_id") == request.turn_id and state.get("cancel_requested") is True:
+                return cancelled
+        raise
+    except Exception:
+        if hooks.cancel_requested and not hooks.execution_granted:
+            return cancelled
+        raise
+    finally:
+        control_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await control_task
+
+
+async def run(framework: str, *, adapter_factory=load_adapter) -> int:
+    try:
+        adapter = adapter_factory(framework)
     except (AdapterUnavailable, ImportError) as error:
         print(json.dumps({"event": "adapter_unavailable", "framework": framework,
                           "reason": str(error)}, ensure_ascii=False))
@@ -69,13 +117,13 @@ async def run(framework: str) -> int:
     try:
         registration = await client.register(
             framework, adapter.version,
-            capabilities={"guarded_call": True, "version": "v27"})
+            capabilities={"guarded_call": True, "version": "v27", "tools": list(adapter.registered_tools)})
         worker_id = registration["worker_id"]
         heartbeat = asyncio.create_task(_heartbeat(client, worker_id, stop))
         while not stop.is_set():
             try:
                 turn = await client.claim(worker_id)
-            except (CentralError, OSError):
+            except (CentralError, OSError, httpx.TransportError):
                 await asyncio.sleep(CLAIM_RETRY_SECONDS)
                 continue
             if not turn:
@@ -97,7 +145,7 @@ async def run(framework: str) -> int:
                 command_limits=turn.get("command_limits"))
             try:
                 await hooks.turn_started()
-                result = await adapter.run_turn(request, hooks)
+                result = await controlled_turn(adapter, request, hooks)
                 await client.finish(turn["turn_id"], result.outcome,
                                     result.run_state, result.message)
             except Denied as error:
