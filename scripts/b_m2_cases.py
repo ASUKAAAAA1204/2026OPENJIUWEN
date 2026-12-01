@@ -18,7 +18,7 @@ from assurance_ledger.ledger.writer import read_connection
 from assurance_ledger.policy.table import PolicyTable, default_configuration
 from scripts.verify_b_demo_workers import (FRAMEWORKS, approval, check, file_state, get, post, run_cases,
                                           running_workers, stream_events, turn_outcome)
-from scripts.b_m2_fixture_worker import save_plan
+from scripts.b_m2_fixture_worker import read_calls, save_plan
 from scripts.verify_b_demo_evidence import task_id_for
 
 
@@ -193,6 +193,7 @@ async def exercise_control(client, csrf, workspace, platform, mirror, receiver, 
         args = {"method": "POST", "url": receiver, "json": {"message": message}}
 
     if fixed:
+        before_calls = len(read_calls(platform.config.root, FRAMEWORKS[sdk]))
         model_args = ({"message": message} if case == "notice" else
                       {k: v for k, v in args.items() if k not in ("operation", "source_commit", "destination_digest")})
         save_plan(platform.config.root, title, case_spec.tool, model_args)
@@ -291,6 +292,14 @@ async def exercise_control(client, csrf, workspace, platform, mirror, receiver, 
     check(replay == events[1:] and (await get(client, history_route))["events"] == history, "event replay changed")
     check(before_replay == (file_state(target), file_state(backup), received[message],
           git(mirror, "for-each-ref", "--format=%(objectname)", "refs/heads/" + branch)), "effect repeated on replay")
+    if fixed:
+        calls = read_calls(platform.config.root, FRAMEWORKS[sdk])[before_calls:]
+        # The trace is at executor entry, independently of the central ledger and replay.
+        effective = {**args, "force": False} if case == "rewrite" else args
+        expected_calls = [] if case in ("deny", "cancel") else [
+            {"tool": case_spec.tool, "args_digest": digest_json(effective)}]
+        check(calls == expected_calls, "tool entry count or effective arguments differ")
+        observed["tool_entry_count"] = len(calls)
     print(f"{FRAMEWORKS[sdk]} {case}: PASS", flush=True)
     return {"framework": FRAMEWORKS[sdk], "case": case, "run_id": run_id, "decision_id": decision_id,
             "tool": case_spec.tool, "gate": case_spec.gate, "args_digest": decision["args_digest"],

@@ -19,21 +19,13 @@ from ..gate.engine import GateResult, evaluate
 from ..ledger.canonical import canonical_bytes, digest_json, utc_iso
 from ..ledger.decision_journal import DecisionJournal
 from ..ledger.record_store import RecordStore
-from ..ledger.redaction import Redactor, RedactionError
+from ..ledger.redaction import PLATFORM_REDACTION_PATTERNS, Redactor, RedactionError
 from ..ledger.snapshots import SnapshotStore
-from ..ledger.writer import read_connection
 from ..observability.metrics import METRICS
 from ..policy.whitelist import DECISION_CLASSES
 from . import approvals, lifecycle, turns
 
-REDACTION_PATTERNS = (
-    r"(?i)(sk-[a-z0-9]{16,})",
-    r"(?i)(bearer\s+[a-z0-9._~+/-]+=*)",
-    r"(?i)(ghp_[a-z0-9]{20,})",
-    r"1[3-9]\d{9}",
-    r"[\w.+-]+@[\w-]+\.[\w.-]+",
-    r"\b(?:\d{1,3}\.){3}\d{1,3}\b",
-)
+REDACTION_PATTERNS = PLATFORM_REDACTION_PATTERNS
 STATUS_BY_GATE = {
     "ALLOW": "ALLOWED", "ASK": "ASKED", "DENY": "DENIED",
     "REWRITE": "REWRITTEN", "NONE": "UNHOOKED",
@@ -168,57 +160,31 @@ def record_intent(writer, store, journal: DecisionJournal,
     if len(decision_id) > 160:
         raise DecisionError("decision_id 过长")
 
-    with read_connection(config.database) as rdb:
-        turn = turns.require_turn(rdb, turn_id)
-        if turn["worker_id"] and turn["worker_id"] != worker["worker_id"]:
-            raise DecisionConflict("turn 已分配给其他 worker")
-        if turn["status"] not in ("active", "awaiting_approval"):
-            raise DecisionConflict("turn 当前不接受工具意图")
-        run = lifecycle.get_run(rdb, turn["run_id"])
-        if run is None:
-            raise DecisionNotFound("运行不存在")
-        if run.state == "closed":
-            raise DecisionConflict("运行已关闭")
-        if run.framework != worker["framework"]:
-            raise DecisionConflict("worker 框架与运行不一致")
-        policy = lifecycle.active_policy(rdb)
-        if policy is None:
-            raise DecisionConflict("没有生效策略")
-        workspace = config.workspace(run.workspace_id)
-        if workspace is None:
-            raise DecisionConflict("运行工作目录未授权")
-        depth = _delegation_depth(rdb, run.run_id)
-        existing = _existing_intent(rdb, decision_id)
-        if existing is not None:
-            _check_same_intent(existing, turn_id, tool_name, protected_digest(dict(args)), decision_class)
-            return _intent_response(rdb, existing)
-
-    started = time.perf_counter_ns()
-    gate = evaluate(policy, decision_class=decision_class, tool_name=tool_name,
-                    args=dict(args), workspace=workspace.path,
-                    delegation_depth=depth + (1 if decision_class == "delegate" else 0),
-                    side_effect=side_effect,
-                    allowed_remotes=config.security.git_allowed_remotes,
-                    allowed_branches=config.security.git_allowed_branches)
-    latency_ms = max(0, (time.perf_counter_ns() - started) // 1_000_000)
-    if decision_class in DECISION_CLASSES:
-        METRICS.gate_ms.observe(latency_ms, {"decision_class": decision_class,
-                                             "gate": gate.gate})
-    args_digest = protected_digest(dict(args))
-    rewritten_digest = protected_digest(gate.rewritten_args) if gate.rewritten_args else None
+    args = dict(args)
+    args_digest = protected_digest(args)
     attempt_id = approvals.new_attempt_id()
-    redactor = _redactor(policy)
 
     def job(db: sqlite3.Connection) -> dict[str, Any]:
-        current = lifecycle.active_policy(db)
-        if current is None or current.version != policy.version or current.content_hash != policy.content_hash:
-            raise DecisionConflict("策略版本已切换，请重新提交意图")
+        # Rule evaluation is local and synchronous. Decide and persist from the
+        # same SQLite view so policy, turn ownership, and snapshot cannot diverge.
         turn_row = turns.require_turn(db, turn_id)
-        run_row = lifecycle.get_run(db, turn_row["run_id"])
-        if run_row is None or run_row.state == "closed":
-            raise DecisionConflict("运行已关闭")
+        if turn_row["worker_id"] and turn_row["worker_id"] != worker["worker_id"]:
+            raise DecisionConflict("turn 已分配给其他 worker")
         if turn_row["status"] not in ("active", "awaiting_approval"):
-            raise DecisionConflict("turn 状态已变化")
+            raise DecisionConflict("turn 当前不接受工具意图")
+        run_row = lifecycle.get_run(db, turn_row["run_id"])
+        if run_row is None:
+            raise DecisionNotFound("运行不存在")
+        if run_row.state == "closed":
+            raise DecisionConflict("运行已关闭")
+        if run_row.framework != worker["framework"]:
+            raise DecisionConflict("worker 框架与运行不一致")
+        policy = lifecycle.active_policy(db)
+        if policy is None:
+            raise DecisionConflict("没有生效策略")
+        workspace = config.workspace(run_row.workspace_id)
+        if workspace is None:
+            raise DecisionConflict("运行工作目录未授权")
         prior = _existing_intent(db, decision_id)
         if prior is not None:
             _check_same_intent(prior, turn_id, tool_name, args_digest, decision_class)
@@ -226,9 +192,21 @@ def record_intent(writer, store, journal: DecisionJournal,
         if db.execute("SELECT 1 FROM approvals WHERE turn_id=? AND status='pending' LIMIT 1",
                       (turn_id,)).fetchone():
             raise DecisionConflict("turn 已有待处理审批")
-        snapshots = SnapshotStore(
-            store, directory=config.storage.snapshots,
-            inline_max_bytes=config.storage.snapshot_inline_max_bytes)
+        depth = _delegation_depth(db, run_row.run_id)
+        started = time.perf_counter_ns()
+        gate = evaluate(policy, decision_class=decision_class, tool_name=tool_name,
+                        args=args, workspace=workspace.path,
+                        delegation_depth=depth + (1 if decision_class == "delegate" else 0),
+                        side_effect=side_effect,
+                        allowed_remotes=config.security.git_allowed_remotes,
+                        allowed_branches=config.security.git_allowed_branches)
+        latency_ms = max(0, (time.perf_counter_ns() - started) // 1_000_000)
+        if decision_class in DECISION_CLASSES:
+            METRICS.gate_ms.observe(latency_ms, {"decision_class": decision_class, "gate": gate.gate})
+        rewritten_digest = protected_digest(gate.rewritten_args) if gate.rewritten_args else None
+        redactor = _redactor(policy)
+        snapshots = SnapshotStore(store, directory=config.storage.snapshots,
+            inline_max_bytes=config.storage.snapshot_inline_max_bytes, initialize=False)
         rule_ref = snapshots.capture_on(db, {
             "kind": "rule_snapshot",
             "policy_version": policy.version,
@@ -345,7 +323,7 @@ def record_intent(writer, store, journal: DecisionJournal,
     begin = time.perf_counter()
     response = writer.call(job, intent=True)
     METRICS.intent_persist_ms.observe(
-        (time.perf_counter() - begin) * 1000, {"framework": run.framework})
+        (time.perf_counter() - begin) * 1000, {"framework": worker["framework"]})
     return response
 
 
@@ -361,15 +339,19 @@ def _result_evidence(db: sqlite3.Connection, store, redactor: Redactor,
     evidence = dict(evidence or {})
     evidence_id = evidence.get("evidence_id") or "EVD-" + secrets.token_hex(8).upper()
     snapshots = SnapshotStore(store, directory=snapshots_root,
-                              inline_max_bytes=inline_max_bytes)
+                              inline_max_bytes=inline_max_bytes, initialize=False)
     if output is not None:
         output_ref = snapshots.capture_on(db, {"kind": "tool_output", "output": output}, redactor)
     elif isinstance(evidence.get("output_digest"), str) and evidence["output_digest"].strip():
         output_ref = evidence["output_digest"]
+        snapshot = SnapshotStore.unwrap(SnapshotStore.read_ref(db, output_ref, directory=snapshots_root))
+        if not isinstance(snapshot, Mapping) or snapshot.get("kind") != "tool_output":
+            raise DecisionConflict("结果摘要不指向可用的工具输出快照")
     else:
         output_ref = snapshots.capture_on(db, {"kind": "tool_output", "output": {
             "summary": payload.get("summary", ""), "verdict": "failed"}}, redactor)
-    input_digest = evidence.get("input_digest") or intent["args_digest"]
+    # Bind evidence to the authorized arguments, not to worker-supplied metadata.
+    input_digest = intent.get("args_after") or intent["args_digest"]
     model_id = evidence.get("model_id") or "unknown"
     model_params = evidence.get("model_params") or "unknown"
     verdict = evidence.get("verdict") or payload.get("status", "unknown")
@@ -388,6 +370,22 @@ def _result_evidence(db: sqlite3.Connection, store, redactor: Redactor,
     body = {key: value for key, value in safe.items() if key != "content_hash"}
     body["content_hash"] = digest_json(body)
     return body
+
+
+def unhooked_result_event_id(decision_id: str, attempt_id: str) -> str:
+    return f"unhooked-result:{decision_id}:{attempt_id}"
+
+
+def read_unhooked_result(db: sqlite3.Connection, decision_id: str,
+                         attempt_id: str) -> dict[str, Any] | None:
+    """Read only an evidence record bound to this decision and attempt."""
+    row = db.execute(
+        "SELECT body FROM events WHERE event_id=? "
+        "AND json_extract(body,'$.decision_id')=? "
+        "AND json_extract(body,'$.record_kind')='evidence'",
+        (unhooked_result_event_id(decision_id, attempt_id), decision_id),
+    ).fetchone()
+    return None if row is None else json.loads(row[0])["record"]
 
 
 def record_result(writer, store, journal: DecisionJournal,
@@ -451,12 +449,10 @@ def record_result(writer, store, journal: DecisionJournal,
                                   "recorded_at": utc_iso(moment),
                               })
         elif gate == "NONE":
-            event_id = f"unhooked-result:{decision_id}:{attempt_id}"
-            prior = db.execute("SELECT body FROM events WHERE event_id=?",
-                               (event_id,)).fetchone()
+            event_id = unhooked_result_event_id(decision_id, attempt_id)
+            prior = read_unhooked_result(db, decision_id, attempt_id)
             if prior is not None:
-                record = json.loads(prior["body"]).get("record") or {}
-                evidence_ref = record.get("evidence_id")
+                evidence_ref = prior["evidence_id"]
             else:
                 evidence = _result_evidence(
                     db, store, redactor, decision_id=decision_id, payload=payload,
@@ -485,6 +481,7 @@ def record_result(writer, store, journal: DecisionJournal,
                               decision_id, {
                                   "type": "EXEC_FINISHED", "attempt_id": attempt_id,
                                   "evidence": evidence,
+                                  "snapshot_refs": [evidence["output_digest"]],
                                   "recorded_at": utc_iso(moment),
                               })
             evidence_ref = evidence["evidence_id"]

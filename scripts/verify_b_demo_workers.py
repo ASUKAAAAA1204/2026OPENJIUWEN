@@ -107,7 +107,8 @@ async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str
         decision_class = "file_write"
     initial = file_state(target)
     if fixed:
-        from scripts.b_m2_fixture_worker import save_plan
+        from scripts.b_m2_fixture_worker import read_calls, save_plan
+        before_calls = len(read_calls(workspace.parent.parent, FRAMEWORKS[sdk]))
         save_plan(workspace.parent.parent, title, tool, arguments)
     digest = digest_json(arguments)
     context = await get(client, "run-context")
@@ -179,11 +180,17 @@ async def exercise(client, csrf, workspace: Path, sdk: str, case: str, tool: str
     check(file_state(target) == before_replay, "reconnect changed a file")
     replayed_history = await get(client, f"runs/{run_id}/decisions/{item['decision_id']}/events")
     check(replayed_history["events"] == history["events"], "reconnect changed the ledger")
+    count = None
+    if fixed:
+        calls = read_calls(workspace.parent.parent, FRAMEWORKS[sdk])[before_calls:]
+        count = len(calls)
+        check(calls == ([{"tool": tool, "args_digest": digest}] if yes else []), "tool entry count or arguments differ")
     print(f"{FRAMEWORKS[sdk]} {tool} {case}: PASS", flush=True)
     return {"framework": FRAMEWORKS[sdk], "tool": tool, "decision_class": decision_class, "case": case, "run_id": run_id,
             "decision_id": item["decision_id"], "approval_status": item["status"], "args_digest": digest,
             "initial_file_sha256": initial[0] if initial else None, "file_sha256": after[0] if after else None,
             "unchanged_while_pending": True, "model_on_execution_evidence": model, "sse": types,
+            "tool_entry_count": count,
             "ledger_events": ledger, "chain": audit["chain"]["status"], "sse_replay_matches": True,
             "file_and_ledger_unchanged_on_replay": True}
 
@@ -242,8 +249,12 @@ async def running_workers(args, root: Path, report, **security):
                     env = dict(os.environ, CENTRAL_URL=url, WORKER_BOOTSTRAP_TOKEN=config.security.worker_bootstrap_token,
                                RUN_ROOT=str(workspace.parent), PYTHONPATH=os.pathsep.join((str(ROOT / "src"), str(ROOT))))
                     log = resources.enter_context((root / (worker.name + ".log")).open("wb"))
-                    process = subprocess.Popen([str(worker.python), str(ROOT / "scripts/b_m2_fixture_worker.py"),
-                                                worker.framework], cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT)
+                    sites = (getattr(args, "openjiuwen_site", ()) if worker.name == "jiuwen"
+                             else getattr(args, "framework_site", ()))
+                    process = subprocess.Popen(
+                        [str(worker.python), str(ROOT / "scripts/b_m2_fixture_worker.py"),
+                         worker.framework, *[str(path.resolve(strict=True)) for path in sites]],
+                        cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT)
                     processes.append(process)
                     resources.callback(stop_fixture, process)
             password = secrets.token_urlsafe(30)
@@ -354,6 +365,10 @@ def main():
     parser.add_argument("--model-source", choices=("deepseek", "fixed"), default="deepseek")
     parser.add_argument("--openjiuwen-python", type=Path, required=True)
     parser.add_argument("--framework-python", type=Path, required=True, help="LangGraph / Agents SDK interpreter")
+    parser.add_argument("--openjiuwen-site", type=Path, action="append", default=[],
+                        help="extra pinned site-packages for fixed openJiuwen worker; repeatable")
+    parser.add_argument("--framework-site", type=Path, action="append", default=[],
+                        help="extra pinned site-packages for fixed LangGraph/Agents workers; repeatable")
     parser.add_argument("--frameworks", nargs="+", choices=FRAMEWORKS, default=list(FRAMEWORKS))
     parser.add_argument("--suite", choices=("approval", "controls"), default="approval")
     parser.add_argument("--cases", nargs="+", help="approve/reject/timeout or cases selected from the controls matrix")
@@ -364,6 +379,10 @@ def main():
     args = parser.parse_args()
     if args.model_source == "deepseek" and args.env_file is None:
         parser.error("online mode requires --env-file")
+    if (args.openjiuwen_site or args.framework_site) and args.model_source != "fixed":
+        parser.error("extra SDK site directories are only supported in fixed mode")
+    if any(not path.is_dir() for path in [*args.openjiuwen_site, *args.framework_site]):
+        parser.error("SDK site directories must exist")
     from scripts.b_m2_cases import CONTROL_NAMES
     supported = CONTROL_NAMES if args.suite == "controls" else CASES
     args.cases = args.cases or list(supported)

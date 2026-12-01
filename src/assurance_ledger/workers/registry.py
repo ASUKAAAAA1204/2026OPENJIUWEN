@@ -17,8 +17,8 @@ from ..config import FRAMEWORKS, PlatformConfig
 from ..ledger.canonical import utc_iso
 
 HEARTBEAT_UNHEALTHY_SECONDS = 15
-# 恢复扫描 5 秒一次；55 秒判丢心跳，最坏标记时间落在 55–60 秒
-HEARTBEAT_LOST_SECONDS = 55
+# 心跳静默不足 60 秒不收尾；受监督进程确认退出时不等待心跳。
+HEARTBEAT_LOST_SECONDS = 60
 OPENJIUWEN_LOCK = "0.1.20.post1"
 WORKER_ID_PREFIX = "W"
 _TOKEN_BYTES = 32
@@ -85,11 +85,11 @@ def heartbeat(db: sqlite3.Connection, worker_id: str, *,
               now: datetime | None = None) -> sqlite3.Row:
     moment = now or datetime.now(timezone.utc)
     cursor = db.execute(
-        "UPDATE workers SET status='registered', last_seen_at=? WHERE worker_id=?",
+        "UPDATE workers SET status='registered', last_seen_at=? WHERE worker_id=? AND status!='stopped'",
         (utc_iso(moment), worker_id),
     )
     if cursor.rowcount == 0:
-        raise WorkerError("worker 不存在")
+        raise WorkerUnauthorized("worker 不存在或已停止")
     row = db.execute("SELECT * FROM workers WHERE worker_id=?", (worker_id,)).fetchone()
     return row
 

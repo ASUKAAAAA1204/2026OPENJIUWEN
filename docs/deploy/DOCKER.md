@@ -8,6 +8,9 @@
 
 ## 1 快速演示
 
+Windows 上若 `docker compose version` 未识别子命令，但 `docker-compose version` 正常，
+以下 Compose 命令可使用独立的 `docker-compose` 程序。先确认 `docker version` 同时列出 Client 与 Server。
+
 ```bash
 cp .env.example .env
 # 编辑 .env，至少设置：
@@ -46,6 +49,13 @@ curl http://127.0.0.1:8080/healthz   # 存活
 `/healthz`，因此中央服务可正常运行。若配置 `server.start_workers=true` 且超过
 `startup_wait_seconds` 仍无 worker，`/readyz` 返回 200 并标记 `mode=readonly`，
 表示只能读取、不能新开执行。
+
+### 版本升级
+
+容器启动先调用 `scripts/migrate_db.py`。当现有数据库版本较旧时，必须先生成并校验
+一份一致的 `platform-pre-migrate-*.db`，包含 WAL 中最后提交的数据；快照目录由
+平台配置提供。校验失败或发现数据库来自更高版本时，启动停止、不继续迁移。
+自动迁移留档不是签名灾备；升级前仍需完成 [签名备份与离线恢复](BACKUP.md) 演练。
 
 ## 3 目录与数据
 
@@ -94,3 +104,18 @@ docker compose exec app python scripts/create_admin.py \
 - 内部 `/internal/v1/*` 只接受回环来源；将来 worker 若独立容器运行，需要共享网络命名空间或单独设计内部监听端口，不能直接把容器 IP 当回环。
 - `seed_demo.py` 为合成演示数据；报价费率与管理规则仍是后端显式配置，不代表生产结论。
 - `ui/` 本次未修改；`web` 镜像只是构建现有前端源码。
+
+
+## 7 交付依赖清单
+
+在**目标安装**激活中央服务解释器后，从源码根目录记录实际安装的 Python 组件与锁定 UI 组件：
+
+```bash
+python scripts/a_release_inventory.py --active-python app \
+  --npm-lock ui/package-lock.json --output /secure/evidence/candidate-dependencies.json
+```
+
+SDK 环境分别用对应解释器生成，或以 `--python-site ROLE DIRECTORY` 明确提供每套隔离目录。
+这个清单记录安装元数据，不猜测缺失许可证，也不代替容器 OS 清单或仓库原有 SBOM。
+正式交付另记录两个容器镜像 ID/摘要和其中的系统包清单，例如在 app 中运行 `dpkg-query -W`，
+在 web 中运行 `apk info -vv`。未从已部署环境采集的报告只标为候选，不替代目标机验收。

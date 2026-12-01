@@ -11,6 +11,7 @@ from ..contracts.transitions import project, TransitionError
 from .canonical import digest_json
 from .task_registry import TaskRegistry
 from .snapshots import SnapshotStore, SnapshotError
+from .snapshot_references import require_snapshot_ref
 from ..contracts.records import EvidenceRecord
 
 
@@ -33,13 +34,19 @@ class DecisionJournal:
     def _prepare(self, decision_id, event):
         if not isinstance(decision_id, str) or not decision_id.strip():
             raise ValueError('decision_id required')
-        safe = self.redactor.redact(event)['value']
+        references = None
+        source = event
+        if 'snapshot_refs' in event:
+            if not isinstance(event['snapshot_refs'], list):
+                raise ValueError('snapshot references must be an array')
+            references = [require_snapshot_ref(ref) for ref in event['snapshot_refs']]
+            source = {key: value for key, value in event.items() if key != 'snapshot_refs'}
+        safe = self.redactor.redact(source)['value']
         body = dict(decision_id=decision_id, event=safe,
                     redaction_version=self.redactor.version)
-        if 'snapshot_refs' in safe:
-            references = safe['snapshot_refs']
-            if not isinstance(references, list) or not all(isinstance(ref, str) for ref in references):
-                raise ValueError('snapshot references must be strings')
+        if references is not None:
+            # Addresses are fixed-format structural facts, not free text.
+            safe['snapshot_refs'] = references
             body['snapshot_refs'] = references
         if safe.get('type') == 'GATE_DECIDED':
             timestamp = datetime.fromisoformat(safe.get('recorded_at', ''))

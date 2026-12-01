@@ -89,9 +89,9 @@ def _parse_export(data: bytes):
             or type(header.get("snapshot_count")) is not int
             or header["snapshot_count"] != len(snapshots) or not events):
         raise EvaluationError("platform export counts do not match its records")
-    from ..ledger.export import _snapshot_refs
+    from ..ledger.snapshot_references import snapshot_references
     for row in events:
-        if not _snapshot_refs(row["body"]).issubset(snapshots):
+        if not snapshot_references(row["body"]).issubset(snapshots):
             raise EvaluationError("exported event refers to a missing snapshot")
         body = row["body"]
         if "registry_event" in body and body.get("run_id") != run_id:

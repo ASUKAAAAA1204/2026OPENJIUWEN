@@ -10,6 +10,18 @@ from scripts.baseline.c_regression import ROOT, junit_counts, round_valid
 from scripts.baseline.c_pytest import _offline_guard
 
 
+def test_lock_rejects_conflicting_normalized_names_across_includes(tmp_path, monkeypatch):
+    from scripts.baseline import c_regression
+    requirements = tmp_path / 'requirements'
+    requirements.mkdir()
+    (requirements / 'm1-ledger-py312.lock.txt').write_text(
+        '-r base.txt\nArgon2_Cffi==25.1.0\n', encoding='utf-8')
+    (requirements / 'base.txt').write_text('argon2-cffi==23.1.0\n', encoding='utf-8')
+    monkeypatch.setattr(c_regression, 'ROOT', tmp_path)
+    with pytest.raises(ValueError, match='conflicting lock versions'):
+        c_regression.locked_versions('core')
+
+
 def test_offline_guard_blocks_external_dns_and_connections_but_preserves_loopback():
     import socket
     original = socket.socket.connect

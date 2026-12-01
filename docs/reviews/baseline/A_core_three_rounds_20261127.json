@@ -1,0 +1,84 @@
+{
+  "schema_version": "temisguard-c-baseline-v1",
+  "status": "PASS",
+  "profile": "core",
+  "scopes": [
+    "tests"
+  ],
+  "python": "3.12.13 (main, Mar 24 2026, 22:57:53) [MSC v.1944 64 bit (AMD64)]",
+  "executable": "D:\\CQUPT\\self_file\\competition\\openjiuwen\\.venv-m0-current-api\\Scripts\\python.exe",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "requested_rounds": 3,
+  "rounds": [
+    {
+      "round": 1,
+      "returncode": 0,
+      "tests": 863,
+      "passed": 862,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "identities_match": true,
+      "unexpected_skips": [],
+      "outcomes_match_first": true,
+      "source_matches": true,
+      "valid": true,
+      "junit_sha256": "976dac130ffa432957ff5ee0db57cf49625e051f98b02911c1a1a838c871d8af"
+    },
+    {
+      "round": 2,
+      "returncode": 0,
+      "tests": 863,
+      "passed": 862,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "identities_match": true,
+      "unexpected_skips": [],
+      "outcomes_match_first": true,
+      "source_matches": true,
+      "valid": true,
+      "junit_sha256": "03ddf5229d852b30e7f6f914d8a5c061c7d99254ee8d6f2f32e818ce41e95837"
+    },
+    {
+      "round": 3,
+      "returncode": 0,
+      "tests": 863,
+      "passed": 862,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "identities_match": true,
+      "unexpected_skips": [],
+      "outcomes_match_first": true,
+      "source_matches": true,
+      "valid": true,
+      "junit_sha256": "8af9fcbd5349b3b24836b2942099bc08ac2e14db9836642a52f4d09b528d9e5b"
+    }
+  ],
+  "credentials": "model API credentials removed",
+  "network_guard": "pytest process blocks external sockets/DNS; loopback permitted; subprocesses/OS are not isolated",
+  "installed_versions": {
+    "pytest": "9.2.0",
+    "pydantic": "2.14.3",
+    "rfc8785": "0.1.4",
+    "fastapi": "0.164.0",
+    "httpx": "0.28.1",
+    "cryptography": "50.0.2"
+  },
+  "lock_sha256": {
+    "m0-agents-py312.lock.txt": "0d3a7e6069d97810d2669c16c32ac0b48150acef3e77dbd6ee291c74b9d20bf1",
+    "m0-core-py312.lock.txt": "e7e6a26f119cdba936c6b51a8c46641bef25f7b068b2d3c9146ff80223c99db9",
+    "m0-current-api-py312.lock.txt": "03318946e7039bb369051d60fe4118993b59ba74586829610dc56124e9de92c7",
+    "m0-frameworks-py312.lock.txt": "55f591889b224991b5e113f8e3d8fadd09168dcbd60f1245641ee5954e7a81ae",
+    "m0-jiuwen-py312.lock.txt": "9719c391c5cb34b3918db4775f2f60eb85caf8347af70b02d76946a719e3b12b",
+    "m1-ledger-py312.lock.txt": "e7cfcc739d1474d41f4f19b4194e9bd21644bdc8fc32b2d3f426e7b2c9bbba75"
+  },
+  "lock_mismatches": {},
+  "lock_required": true,
+  "source_sha256": "80c860554a2aab4893fbe797b31d8daacde47dae2ef927a2360c9b68f0a8a02e",
+  "skip_register_sha256": "dc9363e18ac4a4e87a992ec5b95237d5ad03d8ceac383e2194c2b8af2154b3df",
+  "pip_check_exit": 0,
+  "collected": 863,
+  "nodeids_sha256": "08f0f047899102740d21190ca341210b280c95bc5dc359718514df63a8c57ba7"
+}

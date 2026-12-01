@@ -33,3 +33,30 @@ def test_missing_database_fails_without_creating_one(tmp_path, capsys):
                  '--private-key',str(tmp_path/'key.pem')]) == 1
     assert not missing.exists()
     assert 'FAIL' in capsys.readouterr().out
+
+
+def test_independent_checkpoint_rejects_an_older_valid_bundle(tmp_path, capsys):
+    key = Ed25519PrivateKey.generate()
+    private = tmp_path / "external-key.pem"
+    public = tmp_path / "trusted-key.pem"
+    private.write_bytes(key.private_bytes(serialization.Encoding.PEM,
+                        serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    public.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM,
+                       serialization.PublicFormat.SubjectPublicKeyInfo))
+    database = tmp_path / "anchor.db"
+    store = SQLiteEventStore(database)
+    store.append("one", {"value": "first"})
+    old, new = tmp_path / "old", tmp_path / "new"
+    retained = tmp_path / "outside" / "anchor.json"
+    command = ["export", "--database", str(database), "--private-key", str(private)]
+    assert main(command + ["--destination", str(old)]) == 0
+    store.append("two", {"value": "second"})
+    assert main(command + ["--destination", str(new), "--checkpoint-out", str(retained)]) == 0
+    anchored = retained.read_bytes()
+    verify = ["verify", "--public-key", str(public), "--bundle"]
+    assert main(verify + [str(old)]) == 0  # Old signatures are genuine.
+    assert main(verify + [str(old), "--trusted-checkpoint", str(retained)]) == 1
+    assert main(verify + [str(new), "--trusted-checkpoint", str(retained)]) == 0
+    assert main(command + ["--destination", str(old), "--checkpoint-out", str(retained)]) == 1
+    assert retained.read_bytes() == anchored
+    assert "PRIVATE KEY" not in capsys.readouterr().out

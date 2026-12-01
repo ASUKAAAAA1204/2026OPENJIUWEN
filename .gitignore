@@ -37,9 +37,6 @@ data/*
 workspaces/*
 !workspaces/.gitkeep
 
-# 环境与密钥
-.env
-.env.*
 
 # IDE / OS
 .idea/

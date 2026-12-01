@@ -2,9 +2,8 @@
 
 职责边界（不改变 A/B 任何契约或写入器）：
 
-- 输入是 A 的真实 SQLite 账本或 A 的导出 bundle，以及一份显式 sidecar
-  context（skill/run 元数据 + 目标决策标注）。Risk/Skill 元数据由 sidecar
-  显式提供，本模块绝不把它们描述为 A 记录的事实；
+- 输入是 A 的 SQLite 账本或 bundle 及显式 sidecar context。旧事件缺少的
+  Risk/Skill 元数据仍由 sidecar 提供；中央事件已有对应字段时必须一致；
 - 两种输入都先做全链校验（seq 连续、event_id 唯一、prev/content 哈希），
   再做领域语义校验（registry/决策事件/typed record），最后才过滤目标 run；
 - 领域映射只使用 A 的真实线上结构（registry_event / GATE_DECIDED /
@@ -547,6 +546,8 @@ class _LedgerState:
         self.attempt_ids: dict[str, str] = {}
         self.debt_owners: dict[str, str] = {}
         self.ask_answers: dict[str, tuple[str, int]] = {}
+        self.ask_requests: dict[str, str] = {}
+        self.platform_gates: dict[str, tuple[str, str]] = {}
         self.regate: dict[str, bool] = {}
         self.evidence_registry: dict[str, dict] = {}
         self.evidence_ids_by_decision: dict[str, set[str]] = {}
@@ -577,6 +578,8 @@ def _process_registry(seq: int, body: Mapping, state: _LedgerState) -> None:
     if kind == "RUN_CREATED":
         unknown = set(body) - {
             "registry_event", "task_id", "run_id", "parent_run_id", "segment",
+            "framework", "owner_user_id", "workspace_id", "skill_id", "skill_version",
+            "policy_version", "whitelist_version",
         }
         if unknown:
             raise EvaluationError(
@@ -606,14 +609,27 @@ def _process_registry(seq: int, body: Mapping, state: _LedgerState) -> None:
             if depth > 3:
                 raise EvaluationError(f"seq {seq}: delegation exceeds depth 3")
             cursor = info["parent_run_id"]
+        platform = {}
+        platform_keys = {
+            "framework", "owner_user_id", "workspace_id", "skill_id", "skill_version",
+            "policy_version", "whitelist_version",
+        }
+        if platform_keys & set(body):
+            if not platform_keys <= set(body):
+                raise EvaluationError(f"seq {seq}: incomplete platform RUN_CREATED metadata")
+            for key in platform_keys:
+                if body[key] is None and key in ("policy_version", "whitelist_version"):
+                    continue
+                platform[key] = require_id(body[key], f"seq {seq}.{key}")
         state.runs[run_id] = {
             "task_id": task_id,
             "parent_run_id": parent,
             "segment": 1,
             "create_seq": seq,
+            "platform": platform,
         }
     elif kind == "RUN_RESUMED":
-        unknown = set(body) - {"registry_event", "run_id", "segment"}
+        unknown = set(body) - {"registry_event", "run_id", "segment", "reason"}
         if unknown:
             raise EvaluationError(
                 f"seq {seq}: RUN_RESUMED unknown keys: {sorted(unknown)}"
@@ -632,7 +648,22 @@ def _process_registry(seq: int, body: Mapping, state: _LedgerState) -> None:
                 f"seq {seq}: stale resume segment {segment!r} for run {run_id!r} "
                 f"(expected {info['segment'] + 1})"
             )
+        if info.get("closed"):
+            raise EvaluationError(f"seq {seq}: cannot resume a closed run")
+        if "reason" in body:
+            require_id(body["reason"], f"seq {seq}.reason")
         info["segment"] = segment
+    elif kind == "RUN_CLOSED":
+        unknown = set(body) - {"registry_event", "run_id", "segment", "reason"}
+        if unknown:
+            raise EvaluationError(f"seq {seq}: RUN_CLOSED unknown keys: {sorted(unknown)}")
+        run_id = require_id(body.get("run_id"), f"seq {seq}.run_id")
+        info = state.runs.get(run_id)
+        segment = body.get("segment")
+        if info is None or type(segment) is not int or info["segment"] != segment or info.get("closed"):
+            raise EvaluationError(f"seq {seq}: RUN_CLOSED has unexpected run, segment or state")
+        require_id(body.get("reason"), f"seq {seq}.reason")
+        info["closed"] = True
     else:
         raise EvaluationError(
             f"seq {seq}: unknown registry_event {kind!r}"
@@ -643,7 +674,8 @@ def _validate_gate_event(
     seq: int, body: Mapping, event: Mapping, state: _LedgerState
 ) -> None:
     decision_id = require_id(body.get("decision_id"), f"seq {seq}.decision_id")
-    unknown = set(event) - {"type", "gate", "recorded_at", "unhooked", "intent"}
+    platform_keys = {"turn_id", "attempt_id", "risk", "summary", "args_snapshot_ref"}
+    unknown = set(event) - ({"type", "gate", "recorded_at", "unhooked", "intent"} | platform_keys)
     if unknown:
         raise EvaluationError(
             f"seq {seq}: GATE_DECIDED unknown keys: {sorted(unknown)}"
@@ -684,6 +716,8 @@ def _validate_gate_event(
         raise EvaluationError(
             f"seq {seq}: intent run {intent.run_id!r} missing from registry"
         )
+    if run_info.get("closed"):
+        raise EvaluationError(f"seq {seq}: intent belongs to a closed run")
     if run_info["segment"] != intent.segment:
         raise EvaluationError(
             f"seq {seq}: intent segment {intent.segment} is stale for run "
@@ -700,6 +734,26 @@ def _validate_gate_event(
             f"seq {seq}: duplicate intent for decision {decision_id!r} "
             "(repeated GATE_DECIDED is rejected even with a new event_id)"
         )
+    platform_fields = set(event) & platform_keys
+    if platform_fields:
+        if platform_fields != platform_keys:
+            raise EvaluationError(f"seq {seq}: incomplete platform GATE_DECIDED metadata")
+        require_id(event["turn_id"], f"seq {seq}.event.turn_id")
+        attempt = require_id(event["attempt_id"], f"seq {seq}.event.attempt_id")
+        risk = require_enum(event["risk"], RISKS, f"seq {seq}.event.risk")
+        if not isinstance(event["summary"], str):
+            raise EvaluationError(f"seq {seq}: gate summary must be a string")
+        args_ref = _require_snapshot_address(event["args_snapshot_ref"], f"seq {seq}.args_snapshot_ref")
+        args_snapshot = state.snapshots(args_ref)
+        if args_snapshot is not None:
+            value = args_snapshot.get("value")
+            if (not isinstance(value, Mapping) or value.get("kind") != "args_snapshot"
+                    or value.get("tool_name") != intent.tool_name
+                    or value.get("decision_class") != intent.decision_class):
+                raise EvaluationError(f"seq {seq}: platform argument snapshot does not match intent")
+        else:
+            state._snapshot_present(args_ref, seq, decision_id)
+        state.platform_gates[decision_id] = (attempt, risk)
     state.decision_owner[decision_id] = intent.run_id
     state.intents[decision_id] = intent
     state.gate_seq[decision_id] = seq
@@ -783,17 +837,17 @@ def _process_decision_event(
     if kind == "EXEC_STARTED":
         allowed = frozenset({"type", "attempt_id", "started_at"})
     elif kind == "EXEC_FAILED":
-        allowed = frozenset({"type", "attempt_id"})
+        allowed = frozenset({"type", "attempt_id", "recorded_at"})
     elif kind == "EXEC_FINISHED":
-        allowed = frozenset({"type", "attempt_id", "evidence", "snapshot_refs"})
+        allowed = frozenset({"type", "attempt_id", "evidence", "snapshot_refs", "recorded_at"})
     elif kind == "ASK_ANSWERED":
-        allowed = frozenset({"type", "approval_id", "result"})
+        allowed = frozenset({"type", "approval_id", "result", "recorded_at"})
     elif kind == "ASK_REQUESTED":
-        allowed = frozenset({"type"})
+        allowed = frozenset({"type", "approval_id", "recorded_at"})
     elif kind == "REWRITE_VALIDATED":
-        allowed = frozenset({"type", "gate", "args_digest"})
+        allowed = frozenset({"type", "gate", "args_digest", "args_after", "recorded_at"})
     elif kind == "UNKNOWN_OUTCOME":
-        allowed = frozenset({"type", "reason"})
+        allowed = frozenset({"type", "reason", "recorded_at"})
     else:
         raise EvaluationError(f"seq {seq}: unknown decision event type {kind!r}")
     unknown = set(event) - allowed
@@ -807,11 +861,20 @@ def _process_decision_event(
             f"and EXEC_FINISHED events"
         )
 
+    if "recorded_at" in event:
+        require_timestamp(event["recorded_at"], f"seq {seq}.event.recorded_at")
+    if kind == "ASK_REQUESTED" and "approval_id" in event:
+        state.ask_requests[decision_id] = require_id(
+            event["approval_id"], f"seq {seq}.event.approval_id"
+        )
     if kind in ("EXEC_STARTED", "EXEC_FAILED", "EXEC_FINISHED"):
         attempt_id = require_id(event.get("attempt_id"), f"seq {seq}.event.attempt_id")
         if kind != 'EXEC_STARTED' and state.attempt_ids.get(decision_id) != attempt_id:
             raise EvaluationError(f'seq {seq}: outcome attempt_id does not match EXEC_STARTED')
     if kind == "EXEC_STARTED":
+        platform_gate = state.platform_gates.get(decision_id)
+        if platform_gate is not None and attempt_id != platform_gate[0]:
+            raise EvaluationError(f"seq {seq}: start attempt_id does not match platform intent")
         started_at = require_timestamp(
             event.get("started_at"), f"seq {seq}.event.started_at"
         )
@@ -838,6 +901,10 @@ def _process_decision_event(
             evidence.output_digest, f"seq {seq} evidence.output_digest"
         )
         refs = event.get("snapshot_refs")
+        body_refs = body.get("snapshot_refs")
+        # Old central writers recorded the content address only inside evidence.
+        if refs is None and body_refs is None and decision_id in state.platform_gates:
+            refs = body_refs = [evidence.output_digest]
         if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
             raise EvaluationError(
                 f"seq {seq}: EXEC_FINISHED snapshot_refs must be a string array"
@@ -849,7 +916,6 @@ def _process_decision_event(
                 f"seq {seq}: evidence.output_digest must be explicitly included in "
                 f"the finish snapshot_refs"
             )
-        body_refs = body.get("snapshot_refs")
         if not isinstance(body_refs, list) or body_refs != refs:
             raise EvaluationError(
                 f"seq {seq}: outer snapshot_refs must match the embedded "
@@ -873,7 +939,9 @@ def _process_decision_event(
                 f"seq {seq}: REWRITE_VALIDATED requires a successful re-gate "
                 f"(gate=ALLOW), got {gate!r}"
             )
-        args_digest = event.get("args_digest")
+        args_digest = event.get("args_digest", event.get("args_after"))
+        if "args_after" in event and "args_digest" in event and event["args_after"] != args_digest:
+            raise EvaluationError(f"seq {seq}: conflicting REWRITE_VALIDATED digests")
         if args_digest is not None:
             if not isinstance(args_digest, str) or not args_digest.strip():
                 raise EvaluationError(
@@ -914,6 +982,8 @@ def _process_decision_event(
             snapshot_ok=snapshot_ok, state=state,
         )
     elif kind == "ASK_ANSWERED":
+        if state.ask_requests.get(decision_id, approval_id) != approval_id:
+            raise EvaluationError(f"seq {seq}: ASK_ANSWERED does not match the platform request")
         found = state.approvals.get(approval_id)
         if found is None or found[0] != decision_id or found[2] >= seq:
             raise EvaluationError(
@@ -1125,6 +1195,14 @@ def _target_decision_facts(
             f"context.decisions contains foreign/stale decision IDs: {sorted(extra)}"
         )
     order = sorted(target_decision_ids, key=lambda i: state.gate_seq[i])
+    for decision_id in order:
+        platform_gate = state.platform_gates.get(decision_id)
+        if platform_gate is not None:
+            annotation = annotations[decision_id]
+            if annotation["risk"] != platform_gate[1]:
+                raise EvaluationError(f"decision {decision_id!r}: risk does not match platform GATE_DECIDED")
+            if annotation["rule_based"] != (state.intents[decision_id].gate != "NONE"):
+                raise EvaluationError(f"decision {decision_id!r}: rule_based does not match platform GATE_DECIDED")
 
     whitelist_version = metadata.whitelist_version
     policy_version = metadata.policy_version
@@ -1372,6 +1450,10 @@ def _evaluate_m1(
         raise EvaluationError(
             f"target run {metadata.run_id!r} missing from ledger registry"
         )
+    run_context = target_info["platform"]
+    for key in ("skill_id", "skill_version"):
+        if key in run_context and run_context[key] != getattr(metadata, key):
+            raise EvaluationError(f"context.run.{key} does not match platform RUN_CREATED")
     decisions, dispositions, order = _target_decision_facts(
         metadata, annotations, state
     )

@@ -1,0 +1,5 @@
+# Worker runtime overlay: LangGraph and OpenAI Agents SDK on Python 3.12.
+# Preserve the measured M0 SDK profile; add the application runtime imports.
+-r m0-frameworks-py312.lock.txt
+python-dotenv==1.2.4
+rfc8785==0.1.4

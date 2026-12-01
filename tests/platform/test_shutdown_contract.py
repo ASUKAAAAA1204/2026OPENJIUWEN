@@ -51,13 +51,17 @@ def test_shutdown_guard_rejects_writes(platform):
 def test_recovery_mark_within_60s(platform):
     run_id = platform.create_run("recover-window")["snapshot"]["run"]["id"]
     turn_id, _ = platform.begin(run_id, "exec-recover-window")
-    last = datetime.fromisoformat(platform.worker_row()["last_seen_at"])
-    assert _recover(platform, last + timedelta(seconds=54.9)) == []
+    with read_connection(platform.config.database) as db:
+        turn = db.execute("SELECT created_at, claimed_at, started_at FROM turns WHERE turn_id=?",
+                          (turn_id,)).fetchone()
+    last = max(datetime.fromisoformat(value) for value in
+               (*turn, platform.worker_row()["last_seen_at"]) if value is not None)
+    assert _recover(platform, last + timedelta(seconds=59.999)) == []
     with read_connection(platform.config.database) as db:
         status = db.execute("SELECT status FROM turns WHERE turn_id=?",
                             (turn_id,)).fetchone()["status"]
     assert status == "active"
-    assert _recover(platform, last + timedelta(seconds=55.0)) == [turn_id]
+    assert _recover(platform, last + timedelta(seconds=60.0)) == [turn_id]
     with read_connection(platform.config.database) as db:
         status = db.execute("SELECT status FROM turns WHERE turn_id=?",
                             (turn_id,)).fetchone()["status"]

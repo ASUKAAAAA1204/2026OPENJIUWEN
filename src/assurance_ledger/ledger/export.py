@@ -19,6 +19,7 @@ from ..runs.lifecycle import append_audit
 from .canonical import digest_json, utc_iso
 from .chain import verify_database
 from .snapshots import SnapshotError, SnapshotStore
+from .snapshot_references import snapshot_references
 
 EXPORT_SCHEMA = "temisguard-run-export-v1"
 
@@ -56,32 +57,6 @@ def _rows(db: sqlite3.Connection, run_id: str) -> list[sqlite3.Row]:
     return db.execute(sql, params).fetchall()
 
 
-def _snapshot_refs(body: dict[str, Any]) -> set[str]:
-    refs: set[str] = set()
-
-    def add(value: Any) -> None:
-        if isinstance(value, str) and len(value) == 71 and value.startswith("sha256:"):
-            refs.add(value)
-
-    add(body.get("args_snapshot_ref"))
-    for ref in body.get("snapshot_refs", []) or []:
-        add(ref)
-    event = body.get("event")
-    if isinstance(event, dict):
-        for ref in event.get("snapshot_refs", []) or []:
-            add(ref)
-        evidence = event.get("evidence")
-        if isinstance(evidence, dict):
-            add(evidence.get("output_digest"))
-    record = body.get("record")
-    if isinstance(record, dict):
-        add(record.get("output_digest"))
-    debt = body.get("debt_event")
-    if isinstance(debt, dict) and isinstance(debt.get("evidence_ref"), dict):
-        add(debt["evidence_ref"].get("content_hash"))
-    return refs
-
-
 def build_run_export(db: sqlite3.Connection, run: Any, *,
                      snapshots_root: str | Path | None = None
                      ) -> tuple[bytes, dict[str, Any]]:
@@ -113,7 +88,10 @@ def _build_run_export(db: sqlite3.Connection, run: Any, *,
     refs: set[str] = set()
     for row in rows:
         body = json.loads(row["body"])
-        refs.update(_snapshot_refs(body))
+        try:
+            refs.update(snapshot_references(body))
+        except ValueError as error:
+            raise ExportError(str(error)) from error
     for ref in sorted(refs):
         try:
             snapshots[ref] = SnapshotStore.read_on(

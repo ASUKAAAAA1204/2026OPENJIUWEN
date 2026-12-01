@@ -126,7 +126,7 @@ def test_documented_example_runs_against_public_api(tmp_path):
                                       "verdict": "completed"},
                          "output": {"ok": True}})
             execution.finish_turn(
-                platform.writer, config, worker=worker, turn_id=turn_id,
+                platform.writer, config, journal=platform.journal, worker=worker, turn_id=turn_id,
                 outcome="completed", run_state="open")
 
             exported = tmp_path / "export.jsonl"

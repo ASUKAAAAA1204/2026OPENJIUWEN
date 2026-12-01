@@ -38,6 +38,7 @@ def source_fingerprint():
 def locked_versions(profile):
     path = ROOT / "requirements" / ("m0-jiuwen-py312.lock.txt" if profile == "sdk" else "m1-ledger-py312.lock.txt")
     result = {}
+    seen = {}
     def read(file):
         for line in file.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -50,6 +51,10 @@ def locked_versions(profile):
             if not match:
                 raise ValueError("unsupported lock entry")
             name, expected = match.groups()
+            normalized = re.sub(r'[-_.]+', '-', name).lower()
+            if normalized in seen and seen[normalized] != expected:
+                raise ValueError(f'conflicting lock versions for {normalized}')
+            seen[normalized] = expected
             try:
                 actual = importlib.metadata.version(name)
             except importlib.metadata.PackageNotFoundError:

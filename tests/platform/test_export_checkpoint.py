@@ -194,13 +194,13 @@ def test_backup_signs_by_default(platform, tmp_path):
     destination = tmp_path / "backup.db"
     assert script.main(["--config", str(config_path),
                         "--destination", str(destination)]) == 0
-    checkpoint = json.loads(
-        (tmp_path / "backup.db.checkpoint.json").read_text(encoding="utf-8"))
-    assert checkpoint["domain"] == "temisguard-checkpoint-v1"
+    manifest = tmp_path / "backup.db.manifest.json"
     public = load_public_key(platform.config.storage.checkpoint_public_key_path)
-    from assurance_ledger.ledger.checkpoint import verify_checkpoint
-    payload = verify_checkpoint(checkpoint, public)
-    assert payload["count"] >= 1
+    from assurance_ledger.ledger.backup import restore_backup
+    restored = tmp_path / "verified-restore.db"
+    payload = restore_backup(destination, manifest, restored, public)
+    assert payload["signature_verified"] and payload["event_count"] >= 1
+    assert restored.read_bytes() == destination.read_bytes()
 
 
 def test_export_manifest_binds_snapshot_digests(platform):

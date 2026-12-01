@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from datetime import datetime, timedelta, timezone
 
 from assurance_ledger.auth.users import create_user
@@ -141,3 +143,89 @@ def test_origin_cursor_and_role_guards(platform):
               "request_id": "auditor-create"},
         headers={"X-CSRF-Token": csrf, "Idempotency-Key": "auditor-create"})
     assert denied.status_code == 403
+
+
+def test_parallel_approvals_produce_one_answer_and_one_execution_grant(platform):
+    run_id = platform.create_run("parallel-approval", "create-parallel-approval")[
+        "snapshot"]["run"]["id"]
+    _, intent, item = _ask(platform, run_id, "DEC-PARALLEL")
+    size = 8
+    barrier = Barrier(size)
+    platform.fresh_headers()
+
+    def approve(index):
+        key = f"parallel-approval-{index}"
+        barrier.wait(timeout=10)
+        return platform.client.post(
+            f"/api/v27/approvals/{item['approval_id']}/respond",
+            json={"result": "approve", "note": "concurrent regression fixture",
+                  "approved_args_digest": item["args_digest"],
+                  "expected_revision": item["revision"], "request_id": key},
+            headers=platform.headers(key),
+        )
+
+    with ThreadPoolExecutor(max_workers=size) as pool:
+        responses = list(pool.map(approve, range(size)))
+    assert sorted(r.status_code for r in responses) == [200] + [409] * (size - 1)
+
+    waits = Barrier(size)
+
+    def claim(_index):
+        waits.wait(timeout=10)
+        response = platform.client.get(
+            f"/internal/v1/approvals/{item['approval_id']}/wait?timeout=1",
+            headers={"X-Worker-Token": platform.worker_token},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["execute"]
+
+    with ThreadPoolExecutor(max_workers=size) as pool:
+        assert sum(pool.map(claim, range(size))) == 1
+    history = platform.client.get(f"/api/v27/runs/{run_id}/decisions/{intent['decision_id']}/events")
+    assert history.status_code == 200, history.text
+    assert [event["type"] for event in history.json()["events"]] == [
+        "GATE_DECIDED", "ASK_REQUESTED", "ASK_ANSWERED", "EXEC_STARTED",
+    ]
+
+
+def test_late_response_commits_timeout_without_a_polling_worker(platform):
+    from assurance_ledger.ledger.writer import read_connection
+
+    run_id = platform.create_run("late-approval", "create-late-approval")[
+        "snapshot"]["run"]["id"]
+    _, _, item = _ask(platform, run_id, "DEC-LATE")
+    past = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+    platform.state.writer.call(lambda db: db.execute(
+        "UPDATE approvals SET expires_at=? WHERE approval_id=?", (past, item["approval_id"])))
+    expired = _respond(platform, item, key="direct-late")
+    assert expired.status_code == 410
+    assert expired.json()["error"]["code"] == "APPROVAL_EXPIRED"
+    with read_connection(platform.config.database) as db:
+        assert db.execute("SELECT status FROM approvals WHERE approval_id=?",
+                          (item["approval_id"],)).fetchone()[0] == "timed_out"
+    assert _respond(platform, item, key="direct-late-replay").status_code == 410
+    events = platform.client.get(f"/api/v27/runs/{run_id}/decisions/DEC-LATE/events").json()
+    assert [event["type"] for event in events["events"]] == [
+        "GATE_DECIDED", "ASK_REQUESTED", "ASK_ANSWERED",
+    ]
+
+
+def test_approval_receipt_is_visible_only_to_the_assigned_worker(platform):
+    run_id = platform.create_run("approval-owner", "create-approval-owner")[
+        "snapshot"]["run"]["id"]
+    _, _, item = _ask(platform, run_id, "DEC-APPROVAL-OWNER")
+    register = platform.client.post("/internal/v1/workers/register",
+        json={"framework": "openJiuwen", "version": "0.1.20.post1", "pid": 2222, "capabilities": {}},
+        headers={"X-Worker-Bootstrap-Token": platform.config.security.worker_bootstrap_token})
+    assert register.status_code == 200, register.text
+    another = {"X-Worker-Token": register.json()["token"]}
+    owner = {"X-Worker-Token": platform.worker_token}
+    route = f"/internal/v1/approvals/{item['approval_id']}/wait?timeout=1"
+    assert platform.client.get(route, headers=another).status_code == 404
+    assert _respond(platform, item, key="assigned-only").status_code == 200
+    assert platform.client.get(route, headers=another).status_code == 404
+    first = platform.client.get(route, headers=owner)
+    again = platform.client.get(route, headers=owner)
+    assert first.status_code == again.status_code == 200
+    assert first.json()["execute"] is True
+    assert again.json()["execute"] is False

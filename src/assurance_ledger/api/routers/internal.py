@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from ...ledger.writer import read_connection
 from ...observability.metrics import METRICS
 from ...runs import approvals, claims, control, decisions, execution, lifecycle, turns
-from ...workers.registry import WorkerError, bootstrap_ok, heartbeat, register_worker
+from ...workers.registry import WorkerError, WorkerUnauthorized, bootstrap_ok, heartbeat, register_worker
 from ..deps import client_ip, platform_state, worker_auth
 from ..errors import ApiError
 from ..schemas.contracts import (
@@ -46,13 +46,21 @@ def _publish(state, events) -> None:
 def register(request: Request, body: WorkerRegisterRequest):
     _ensure_loopback(request)
     state = platform_state(request)
-    if not bootstrap_ok(request.headers.get("x-worker-bootstrap-token"),
-                        state.config.security.worker_bootstrap_token):
-        raise ApiError(401, "INTERNAL_UNAUTHORIZED", "bootstrap token 无效")
-    try:
+    token = request.headers.get("x-worker-bootstrap-token")
+
+    def persist():
         return state.writer.call(lambda db: register_worker(
             db, state.config, framework=body.framework, version=body.version,
             pid=body.pid, capabilities=body.capabilities))
+
+    try:
+        if state.supervisor is not None:
+            result = state.supervisor.register_managed(token, body.framework, body.pid, persist)
+            if result is not None:
+                return result
+        if not bootstrap_ok(token, state.config.security.worker_bootstrap_token):
+            raise ApiError(401, "INTERNAL_UNAUTHORIZED", "bootstrap token 无效")
+        return persist()
     except WorkerError as error:
         raise ApiError(422, "WORKER_REGISTER_FAILED", str(error)) from error
 
@@ -66,7 +74,10 @@ def worker_heartbeat(request: Request, worker_id: str,
         raise ApiError(422, "WORKER_MISMATCH", "worker_id 不一致")
     if worker["worker_id"] != worker_id:
         raise ApiError(403, "INTERNAL_UNAUTHORIZED", "token 与 worker 不匹配")
-    row = state.writer.call(lambda db: heartbeat(db, worker_id))
+    try:
+        row = state.writer.call(lambda db: heartbeat(db, worker_id))
+    except WorkerUnauthorized as error:
+        raise ApiError(403, "INTERNAL_UNAUTHORIZED", str(error)) from error
     return {"worker_id": worker_id, "status": row["status"],
             "last_seen_at": row["last_seen_at"]}
 
@@ -134,7 +145,7 @@ def finish_turn(request: Request, turn_id: str, body: InternalFinishRequest,
     state = platform_state(request)
     _require_turn_worker(state.config.database, turn_id, worker["worker_id"])
     result = execution.finish_turn(
-        state.writer, state.config, worker=worker, turn_id=turn_id,
+        state.writer, state.config, journal=state.journal, worker=worker, turn_id=turn_id,
         outcome=body.outcome, run_state=body.run_state, message=body.message)
     events = result.pop("_events", [])
     _publish(state, events)
@@ -173,11 +184,18 @@ async def wait_approval(request: Request, approval_id: str,
     state = platform_state(request)
     started = time.perf_counter()
     deadline = datetime.now(timezone.utc) + timedelta(seconds=timeout)
+
+    def own_approval(db):
+        row = approvals.get_approval(db, approval_id)
+        turn = (db.execute("SELECT worker_id FROM turns WHERE turn_id=?", (row["turn_id"],)).fetchone()
+                if row is not None else None)
+        if turn is None or turn["worker_id"] != worker["worker_id"]:
+            raise ApiError(404, "APPROVAL_NOT_FOUND", "审批不存在")
+        return row
+
     while True:
         with read_connection(state.config.database) as db:
-            row = approvals.get_approval(db, approval_id)
-        if row is None:
-            raise ApiError(404, "APPROVAL_NOT_FOUND", "审批不存在")
+            row = own_approval(db)
         now = datetime.now(timezone.utc)
         if row["status"] != "pending":
             break
@@ -190,10 +208,10 @@ async def wait_approval(request: Request, approval_id: str,
             break
         await asyncio.sleep(0.25)
     with read_connection(state.config.database) as db:
-        row = approvals.get_approval(db, approval_id)
-        if row is None:
-            raise ApiError(404, "APPROVAL_NOT_FOUND", "审批不存在")
+        row = own_approval(db)
         item = approvals.approval_payload(db, row, user=worker)
+    execute = (row["status"] == "approved" and await run_in_threadpool(
+        approvals.claim_execution, state.writer, approval_id, worker["worker_id"]))
     item["can_respond"] = False
     METRICS.approval_wait_ms.observe(
         (time.perf_counter() - started) * 1000,
@@ -203,7 +221,7 @@ async def wait_approval(request: Request, approval_id: str,
         "decision_id": row["decision_id"],
         "args_digest": row["args_digest"],
         "status": "pending" if row["status"] == "pending" else item["status"],
-        "execute": row["status"] == "approved",
+        "execute": execute,
         "expires_at": row["expires_at"],
         "timeout_policy": row["timeout_policy"],
     })

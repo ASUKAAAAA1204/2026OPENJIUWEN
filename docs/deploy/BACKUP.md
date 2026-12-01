@@ -1,8 +1,8 @@
 # TemisGuard 每日备份与签名检查点
 
-备份由 `scripts/backup_db.py` 完成：先校验账本哈希链，再用 SQLite 在线备份复制
-整库；配置了检查点私钥时默认生成 `.checkpoint.json`。恢复演练与导出一致，
-都只验证签名与摘要，不修改原始字节。
+备份由 `scripts/backup_db.py` 在线复制已提交的 SQLite 数据（包括 WAL）；校验
+副本而非另开一次读取源库。外置快照经路径与摘要校验后内联到副本，原库与事件链不变。
+配置了检查点私钥时默认生成对整个副本签名的 `.manifest.json`。
 
 ## 1 准备密钥
 
@@ -34,31 +34,36 @@ python scripts/backup_db.py --config configs/platform.toml \
 
 ```text
 data/backups/platform-<stamp>.db
-data/backups/platform-<stamp>.db.checkpoint.json
+data/backups/platform-<stamp>.db.manifest.json
 ```
 
-备份与私钥必须分开存放；拿到私钥才能伪造检查点，只有备份没有检查点则无法
-发现尾部截断。
+备份与私钥分开存放；单独可信地保存公钥。仅当数据库文件与签名清单都已发布时，
+才将其登记为可恢复的签名备份。数据库、清单和还原目标均不覆盖已有文件。
+使用 `--source` 直接指定库且库含外置快照时，同时提供 `--snapshots-root`；
+缺失或被篡改的快照会使备份失败，不发布不完整的副本。
 
-## 3 校验
+## 3 校验与离线恢复
 
 ```bash
-python scripts/verify_ledger.py --database data/backups/platform-<stamp>.db \
-  --checkpoint data/backups/platform-<stamp>.db.checkpoint.json \
-  --public-key data/keys/checkpoint-public.pem
+python scripts/restore_db.py --backup data/backups/platform-<stamp>.db \
+  --public-key /trusted/checkpoint-public.pem \
+  --destination /offline/restore/platform-<stamp>.db
 ```
 
-- 退出码：0 PASS、3 FAIL、4 缺少或不适用；
-- 检查项：签名有效、`count`/`head` 与库内链一致；
-- 哈希链只证明内容一致，不证明来源身份，也不抵御同时控制私钥与管理员的攻击。
+- 退出码：0 PASS、1 FAIL；可使用 `--manifest` 指定单独交付的清单。
+- 检查签名、整库摘要和长度、SQLite 完整性和外键、迁移版本、事件数和链头。
+- 旧版 `.checkpoint.json` 是事件链检查点，不是完整数据库的签名恢复清单。
+- 检测到目标库或残留 SQLite 边车即拒绝；上线切换需与还原操作分开进行。
 
 ## 4 定时调度
+
+计划任务加 `--require-signed`，避免私钥未挂载时产生未签名备份并返回成功。
 
 ### 4.1 cron
 
 ```cron
 17 3 * * * cd /srv/temisguard && .venv/bin/python scripts/backup_db.py \
-  --config configs/platform.toml >> /var/log/temisguard/backup.log 2>&1
+  --config configs/platform.toml --require-signed >> /var/log/temisguard/backup.log 2>&1
 ```
 
 ### 4.2 systemd timer
@@ -72,7 +77,7 @@ Description=TemisGuard backup
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/temisguard
-ExecStart=/srv/temisguard/.venv/bin/python scripts/backup_db.py --config configs/platform.toml
+ExecStart=/srv/temisguard/.venv/bin/python scripts/backup_db.py --config configs/platform.toml --require-signed
 ```
 
 `/etc/systemd/system/temisguard-backup.timer`
@@ -93,17 +98,44 @@ WantedBy=timers.target
 
 ```powershell
 schtasks /Create /TN "TemisGuard Backup" /SC DAILY /ST 03:17 /RU SYSTEM `
-  /TR "E:\Dev_Project\2026OPENJIUWEN\.venv\Scripts\python.exe E:\Dev_Project\2026OPENJIUWEN\scripts\backup_db.py --config E:\Dev_Project\2026OPENJIUWEN\configs\platform.toml"
+  /TR "E:\Dev_Project\2026OPENJIUWEN\.venv\Scripts\python.exe E:\Dev_Project\2026OPENJIUWEN\scripts\backup_db.py --config E:\Dev_Project\2026OPENJIUWEN\configs\platform.toml --require-signed"
 ```
 
-## 5 恢复演练
+### 4.4 Docker Compose
 
-每次演练把结果写入 `outputs/backups/drills/<stamp>.json`，至少记录：备份路径、
-检查点路径、`verify_ledger` 退出码、事件数与链头、耗时。演练不覆盖原库：
+在宿主机定时任务中运行以下命令，备份写入 `temis-data` 持久卷。将数据副本与清单成对复制到
+独立备份位置，并用独立保存的可信公钥执行第 3 节的验证。容器内缺少签名密钥会返回失败，
+不留未签名产物。
 
 ```bash
-python scripts/verify_ledger.py --database <backup.db> \
-  --checkpoint <backup.db.checkpoint.json> --public-key <public.pem>
+docker compose exec -T app python scripts/backup_db.py \
+  --config /app/configs/platform.docker.toml --require-signed
 ```
 
-只有校验为 PASS 的备份才允许进入恢复流程；恢复前先复制当前库，失败可回滚。
+## 5 独立账本归档
+
+整库备份用于恢复平台；账本证据包用于脱离平台验签。为同一次归档选择未使用的包路径和独立检查点路径。
+按日调度时用 UTC 时间戳命名，检查点放在与证据包分开控制且不覆盖的目录，私钥不随副本复制。
+外置快照路径取平台配置中的 `storage.snapshots`。
+
+```bash
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+python -m assurance_ledger.ledger.cli export \
+  --database /srv/temisguard/data/platform.db \
+  --snapshots-root /srv/temisguard/data/snapshots \
+  --destination "/secure/evidence/ledger-$stamp" \
+  --private-key /secure/keys/checkpoint-private.pem \
+  --checkpoint-out "/independent/checkpoints/ledger-$stamp.json"
+python -m assurance_ledger.ledger.cli verify \
+  --bundle "/secure/evidence/ledger-$stamp" \
+  --public-key /trusted/checkpoint-public.pem \
+  --trusted-checkpoint "/independent/checkpoints/ledger-$stamp.json"
+```
+
+记录包与锚点的配对、验签退出码、事件数和链头。仅独立校验通过的输出登记为当日归档。
+
+## 6 恢复演练
+
+每次演练记录备份与签名清单、退出码、事件数、链头和恢复耗时。按第 3 节恢复到
+离线空路径，再用该副本启动临时平台，检查 `/healthz`、`/readyz` 和代表性历史运行。
+演练不覆盖原库，也不依赖源库的快照目录。

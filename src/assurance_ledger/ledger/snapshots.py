@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from pathlib import Path
 
 from .canonical import canonical_bytes, digest_json
@@ -33,10 +34,12 @@ class SnapshotError(ValueError):
 
 class SnapshotStore:
     def __init__(self, events, *, directory: str | Path | None = None,
-                 inline_max_bytes: int = 65536):
+                 inline_max_bytes: int = 65536, initialize: bool = True):
         self.events = events
         self.directory = Path(directory) if directory is not None else None
         self.inline_max_bytes = int(inline_max_bytes)
+        if not initialize:
+            return
         db = events._connect()
         try:
             db.executescript(_SCHEMA)
@@ -61,6 +64,11 @@ class SnapshotStore:
         sanitized = redactor.redact(value)
         body = canonical_bytes(sanitized)
         ref = digest_json(sanitized)
+        existing = db.execute("SELECT 1 FROM snapshots WHERE ref=?", (ref,)).fetchone()
+        if existing is not None:
+            # Storage representation and thresholds may differ after a restore.
+            self.read_on(db, ref, directory=self.directory)
+            return ref
         if self.directory is not None and len(body) > self.inline_max_bytes:
             relative = self._write_file(ref, body)
             db.execute(
@@ -120,8 +128,16 @@ class SnapshotStore:
 
     @staticmethod
     def read_on(db, ref, *, directory: str | Path | None = None):
-        row = db.execute("SELECT body,storage FROM snapshots WHERE ref=?",
-                         (ref,)).fetchone()
+        try:
+            row = db.execute("SELECT body,storage FROM snapshots WHERE ref=?",
+                             (ref,)).fetchone()
+        except sqlite3.OperationalError as exc:
+            if str(exc) == "no such table: snapshots":
+                raise SnapshotError("snapshot missing") from exc
+            if str(exc) != "no such column: storage":
+                raise
+            row = db.execute("SELECT body,'inline' FROM snapshots WHERE ref=?",
+                             (ref,)).fetchone()
         if row is None:
             raise SnapshotError("snapshot missing")
         try:

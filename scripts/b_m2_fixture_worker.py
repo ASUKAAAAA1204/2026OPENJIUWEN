@@ -5,11 +5,18 @@ import asyncio
 import importlib
 import json
 import os
+import site
 import sys
 import uuid
 from pathlib import Path
 
+# Direct interpreters on Windows can load separately pinned SDK environments.
+if __name__ == "__main__":
+    for dependency in sys.argv[2:]:
+        site.addsitedir(str(Path(dependency).resolve(strict=True)))
+
 from assurance_ledger.adapters.file_turn import FileAdapter, ModelStep
+from assurance_ledger.adapters.tools import ToolExecutor
 from assurance_ledger.adapters.workspace_tools import OPERATIONS, Destinations
 from assurance_ledger.ledger.canonical import digest_json
 from assurance_ledger.workers.main import run
@@ -38,6 +45,27 @@ def save_plan(root, task, name, arguments):
         path.write_text(content, encoding="utf-8")
 
 
+def read_calls(root: Path, framework: str) -> list[dict]:
+    trace = root / ("fixed-calls-" + SDK[framework][0] + ".jsonl")
+    if not trace.exists():
+        return []
+    return [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+
+
+def record_calls(framework: str) -> None:
+    trace = Path.cwd() / ("fixed-calls-" + SDK[framework][0] + ".jsonl")
+    original = ToolExecutor.execute
+
+    def record(executor, tool_name, args):
+        with trace.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"tool": tool_name, "args_digest": digest_json(args)}) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        return original(executor, tool_name, args)
+
+    ToolExecutor.execute = record
+
+
 def fixture_adapter(framework):
     module, distribution, required = SDK[framework]
     if version(distribution) != required:
@@ -58,4 +86,5 @@ def fixture_adapter(framework):
 
 
 if __name__ == "__main__":
+    record_calls(sys.argv[1])
     raise SystemExit(asyncio.run(run(sys.argv[1], adapter_factory=fixture_adapter)))

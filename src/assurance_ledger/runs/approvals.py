@@ -242,11 +242,28 @@ def consume_timeout(writer, journal: DecisionJournal, record_store: RecordStore,
     return writer.call(job)
 
 
+def claim_execution(writer, approval_id: str, worker_id: str, *,
+                    now: datetime | None = None) -> bool:
+    """Issue a volatile worker permission only once; a lost reply is not replayed."""
+    moment = now or datetime.now(timezone.utc)
+
+    def job(db: sqlite3.Connection) -> bool:
+        updated = db.execute(
+            "UPDATE approvals SET consumed_at=? "
+            "WHERE approval_id=? AND status='approved' AND consumed_at IS NULL "
+            "AND EXISTS (SELECT 1 FROM turns JOIN workers ON workers.worker_id=turns.worker_id "
+            "WHERE turns.turn_id=approvals.turn_id AND turns.worker_id=? "
+            "AND turns.status='active' AND workers.status!='stopped')",
+            (utc_iso(moment), approval_id, worker_id))
+        return updated.rowcount == 1
+
+    return writer.call(job)
+
+
 def respond(writer, journal: DecisionJournal, record_store: RecordStore,
             config: PlatformConfig, *, user: Any, approval_id: str,
             payload: dict[str, Any], request_id: str,
             now: datetime | None = None) -> dict[str, Any]:
-    moment = now or datetime.now(timezone.utc)
     request_id = idempotency.validate_request_id(request_id)
     result = payload.get("result")
     if result not in ("approve", "reject"):
@@ -264,14 +281,9 @@ def respond(writer, journal: DecisionJournal, record_store: RecordStore,
         "expected_revision": expected_revision,
     })
 
-    def job(db: sqlite3.Connection) -> dict[str, Any]:
+    def job(db: sqlite3.Connection) -> dict[str, Any] | None:
+        moment = now or datetime.now(timezone.utc)
         scope = f"approval:{approval_id}"
-        cached = idempotency.lookup(db, scope, request_id)
-        if cached is not None:
-            idempotency.require_same(cached, request_hash)
-            stored = idempotency.cached_response(cached)
-            if stored is not None:
-                return stored
         row = require_approval(db, approval_id)
         run_row = db.execute("SELECT * FROM runs WHERE run_id=?", (row["run_id"],)).fetchone()
         if run_row is None:
@@ -280,6 +292,12 @@ def respond(writer, journal: DecisionJournal, record_store: RecordStore,
             raise ApprovalPermission("当前账号无权读取此运行审批")
         if not rbac.can_approve(user):
             raise ApprovalPermission("当前账号没有审批权限")
+        cached = idempotency.lookup(db, scope, request_id)
+        if cached is not None:
+            idempotency.require_same(cached, request_hash)
+            stored = idempotency.cached_response(cached)
+            if stored is not None:
+                return stored
         turn = db.execute("SELECT status FROM turns WHERE turn_id=?",
                           (row["turn_id"],)).fetchone()
         if turn is None or turn["status"] in (
@@ -301,7 +319,7 @@ def respond(writer, journal: DecisionJournal, record_store: RecordStore,
                          target_id=approval_id, request_id=request_id,
                          reason="审批已过期", detail={"result": "timeout"},
                          now=moment)
-            raise ApprovalExpired("审批已过期")
+            return None  # Commit the timeout before mapping it to an HTTP error.
         approver = rbac._value(user, "user_id")
         _append_approval_record(db, journal, record_store, row,
                                 approver_id=approver, result=result, now=moment)
@@ -316,7 +334,7 @@ def respond(writer, journal: DecisionJournal, record_store: RecordStore,
             "note=?, consumed_at=?, revision=revision+1 "
             "WHERE approval_id=? AND status='pending'",
             (status, utc_iso(moment), approver, result, note,
-             utc_iso(moment), approval_id))
+             None if result == "approve" else utc_iso(moment), approval_id))
         if result == "approve":
             db.execute(
                 "UPDATE turns SET status='active', revision=revision+1 WHERE turn_id=? "
@@ -333,7 +351,10 @@ def respond(writer, journal: DecisionJournal, record_store: RecordStore,
                              request_hash, response)
         return response
 
-    return writer.call(job)
+    receipt = writer.call(job)
+    if receipt is None:
+        raise ApprovalExpired("审批已过期")
+    return receipt
 
 
 __all__ = [
@@ -344,6 +365,7 @@ __all__ = [
     "ApprovalNotFound",
     "ApprovalPermission",
     "approval_payload",
+    "claim_execution",
     "consume_timeout",
     "create_approval",
     "expire_pending",

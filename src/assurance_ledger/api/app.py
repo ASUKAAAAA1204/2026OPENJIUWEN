@@ -4,12 +4,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
-import shutil
 import sqlite3
 import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -18,9 +16,10 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from ..auth.sessions import load_secret
+from ..ledger.backup import backup_before_migration
 from ..config import PlatformConfig
 from ..ledger.decision_journal import DecisionJournal
-from ..ledger.migrations import LATEST_VERSION, apply_migrations, current_version
+from ..ledger.migrations import apply_migrations
 from ..ledger.record_store import RecordStore
 from ..ledger.redaction import Redactor
 from ..ledger.sqlite_events import SQLiteEventStore
@@ -58,22 +57,6 @@ from .sse import EventBroker
 from .state import PlatformState
 
 logger = logging.getLogger("temisguard.api")
-
-
-def _backup_before_migration(config: PlatformConfig) -> None:
-    path = config.database
-    if not path.exists() or path.stat().st_size == 0:
-        return
-    try:
-        with sqlite3.connect(path) as db:
-            version = current_version(db)
-    except sqlite3.Error:
-        version = 0
-    if version >= LATEST_VERSION:
-        return
-    config.storage.backups.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    shutil.copy2(path, config.storage.backups / f"platform-{stamp}.db")
 
 
 def _healthy_worker_count(config: PlatformConfig) -> int:
@@ -115,11 +98,14 @@ async def _recovery_loop(state: PlatformState) -> None:
             await run_in_threadpool(
                 approval_service.expire_pending, state.writer, state.journal,
                 state.record_store)
-            await run_in_threadpool(
-                execution.recover_stale_turns, state.writer, state.journal,
-                state.config)
         except Exception:
-            logger.exception("turn/审批恢复扫描失败")
+            logger.exception("审批恢复扫描失败")
+        try:
+            await run_in_threadpool(
+                execution.recover_worker_lifecycle, state.writer, state.journal,
+                state.config, state.supervisor)
+        except Exception:
+            logger.exception("turn 恢复扫描失败")
         await asyncio.sleep(5)
 
 
@@ -136,7 +122,8 @@ def create_app(config: PlatformConfig | None = None, *,
                 security=replace(resolved.security,
                                  worker_bootstrap_token=secrets.token_urlsafe(32)))
         resolved.prepare_directories()
-        _backup_before_migration(resolved)
+        backup_before_migration(resolved.database, resolved.storage.backups,
+                                snapshots_root=resolved.storage.snapshots)
         writer = WriterQueue(resolved.database)
 
         def bootstrap(db: sqlite3.Connection) -> None:
@@ -163,47 +150,50 @@ def create_app(config: PlatformConfig | None = None, *,
                                resolved.storage.keys),
             broker=broker, redactor=redactor)
         app.state.platform = state
-        if resolved.start_workers:
-            supervisor = WorkerSupervisor(
-                resolved,
-                bootstrap_token=resolved.security.worker_bootstrap_token,
-                central_url=central_url(resolved))
-            supervisor.start()
-            state.supervisor = supervisor
-            wait_seconds = resolved.server.startup_wait_seconds
-            if wait_seconds > 0:
-                state.startup = await _await_first_worker(state, wait_seconds)
-            else:
-                state.startup = {
-                    "gate": "skipped", "waited_seconds": 0.0,
-                    "workers_observed": await run_in_threadpool(
-                        _healthy_worker_count, resolved),
-                    "reason": "startup_wait_seconds=0，不等待 worker",
-                }
-        recovery_task = asyncio.create_task(_recovery_loop(state))
-        state.recovery_task = recovery_task
+        recovery_task = None
         try:
+            if resolved.start_workers:
+                state.supervisor = WorkerSupervisor(resolved, central_url=central_url(resolved))
+                state.supervisor.start()
+                wait_seconds = resolved.server.startup_wait_seconds
+                if wait_seconds > 0:
+                    state.startup = await _await_first_worker(state, wait_seconds)
+                else:
+                    state.startup = {
+                        "gate": "skipped", "waited_seconds": 0.0,
+                        "workers_observed": await run_in_threadpool(
+                            _healthy_worker_count, resolved),
+                        "reason": "startup_wait_seconds=0，不等待 worker",
+                    }
+            recovery_task = asyncio.create_task(_recovery_loop(state))
+            state.recovery_task = recovery_task
             yield
         finally:
-            recovery_task.cancel()
+            if recovery_task is not None:
+                recovery_task.cancel()
+                try:
+                    await recovery_task
+                except asyncio.CancelledError:
+                    pass
             try:
-                await recovery_task
-            except asyncio.CancelledError:
-                pass
-            state.shutting_down = True
-            try:
-                cancelled = await run_in_threadpool(
-                    control.initiate_shutdown_cancels, writer, resolved)
-                grace = resolved.server.shutdown_grace_seconds
-                if cancelled and grace > 0:
-                    await asyncio.sleep(grace)
-                await run_in_threadpool(
-                    control.finalize_shutdown, writer, journal, resolved)
-            except Exception:
-                logger.exception("停机收尾失败")
-            if state.supervisor is not None:
-                state.supervisor.stop()
-            writer.stop()
+                state.shutting_down = True
+                try:
+                    cancelled = await run_in_threadpool(
+                        control.initiate_shutdown_cancels, writer, resolved)
+                    grace = resolved.server.shutdown_grace_seconds
+                    if cancelled and grace > 0:
+                        await asyncio.sleep(grace)
+                    await run_in_threadpool(
+                        control.finalize_shutdown, writer, journal, resolved)
+                except Exception:
+                    logger.exception("停机收尾失败")
+                if state.supervisor is not None:
+                    await run_in_threadpool(state.supervisor.stop)
+                    await run_in_threadpool(
+                        execution.recover_worker_lifecycle, writer, journal, resolved,
+                        state.supervisor)
+            finally:
+                writer.stop()
 
     app = FastAPI(title="TemisGuard v2.7", version="2.7",
                   lifespan=lifespan, docs_url=None, redoc_url=None,
