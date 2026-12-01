@@ -124,6 +124,8 @@ function restoreHashLocation() { restoreRunLocation(); window.dispatchEvent(new 
 onMounted(() => window.addEventListener('hashchange', restoreHashLocation))
 onUnmounted(() => window.removeEventListener('hashchange', restoreHashLocation))
 watch(section, async (value) => {
+  const content = document.getElementById('workspace-content')
+  const restoreFocus = content?.contains(document.activeElement)
   if (!restoringLocation) {
     if (value === '运行详情' && run.value.source === 'ledger') historyPush(writeRunLocation(run.value))
     else if (value !== '运行详情') {
@@ -135,6 +137,10 @@ watch(section, async (value) => {
   document.title = `${value} · TemisGuard`
   await nextTick()
   revealNavigation()
+  // Only move focus when an in-page action removed the focused control.
+  if (restoreFocus && section.value === value && document.activeElement === document.body) {
+    content?.focus()
+  }
 }, { flush: 'sync' })
 watch(executionMode, saveWorkspaceSource, { flush: 'post' })
 function reset() {
@@ -162,6 +168,7 @@ function submit() {
   tab.value = '决策'
   notice.value = '已创建本地演示任务。未调用模型或执行工具。'
 }
+const navIcons = ["M3 4h14v12H3z M3 7h14 M7 7v9","M4 4h12v12H4z M7 8h6 M7 12h6","M5 4h10v12H5z M7 10l2 2 4-4","M4 7l6-3 6 3v6l-6 3-6-3z M4 7l6 3 6-3 M10 10v6","M4 4v12h12 M7 12l3-3 2 1 4-5"]
 </script>
 <template>
   <div class="workbench-shell">
@@ -178,8 +185,10 @@ function submit() {
           :aria-current="section === item || (item === '运行记录' && section === '运行详情') ? 'page' : undefined"
           @click="navigate(item)"
         >
-          <span class="nav-index">0{{ index + 1 }}</span
-          >{{ item }}
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path :d="navIcons[index]" />
+          </svg>
+          <span>{{ item }}</span>
         </button>
       </nav>
       <button

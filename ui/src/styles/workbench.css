@@ -57,6 +57,12 @@
 }
 .workbench-nav {
   flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100dvh;
+  box-sizing: border-box;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   width: 232px;
@@ -114,6 +120,9 @@
 .workbench-nav :where(nav) button {
   border: 0;
   background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   text-align: left;
   min-height: 42px;
   border-radius: 10px;
@@ -131,11 +140,10 @@
   box-shadow: none;
   font-weight: 600;
 }
-.nav-index {
-  font: 10px var(--font-mono);
-  color: var(--ink-3);
-  padding: 0 9px 0 0;
-  font-size: 10px;
+.nav-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 .nav-footer {
   margin-top: auto;
@@ -182,7 +190,8 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  max-width: 48%;
+  width: 48%;
+  justify-content: flex-end;
   gap: 4px;
 }
 .session-identity,
@@ -588,8 +597,8 @@
 
 @keyframes workspace-arrive {
   from {
-    opacity: 0;
-    transform: translateY(6px);
+    opacity: 0.94;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -599,7 +608,7 @@
 
 .task-workspace {
   min-width: 0;
-  animation: workspace-arrive 220ms var(--ease-out) both;
+  animation: workspace-arrive 180ms var(--ease-out) both;
   padding: 52px clamp(28px, 5vw, 76px);
 }
 
@@ -658,6 +667,9 @@
     flex-direction: column;
   }
   .workbench-nav {
+    position: static;
+    height: auto;
+    overflow-y: visible;
     width: 100%;
     padding: 16px;
     border-right: 0;
@@ -674,15 +686,21 @@
     display: none;
   }
   .workbench-nav nav {
-    display: flex;
-    overflow-x: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .workbench-nav :where(nav) button {
+    justify-content: center;
+    gap: 4px;
     white-space: nowrap;
-    flex-shrink: 0;
+    font-size: 12px;
   }
-  .nav-index {
-    display: none;
+  .nav-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .workbench-content {
+    min-height: 100svh;
   }
 
   .composer-bottom {
@@ -699,7 +717,7 @@
     gap: 8px;
   }
   .workbench-nav :where(nav) button {
-    padding: 0 12px;
+    padding: 0 4px;
     min-height: 44px;
   }
 }
@@ -800,6 +818,7 @@
 .approval-card {
   padding: 24px;
   min-width: 0;
+  background: var(--surface);
   border: 1px solid rgba(60, 60, 67, 0.12);
   border-radius: 16px;
   box-shadow:
@@ -1002,13 +1021,17 @@
 .metrics-grid > div {
   display: grid;
   align-content: start;
-  gap: 12px;
-  padding: 20px;
+  gap: 10px;
+  min-width: 0;
+  padding: clamp(12px, 3vw, 20px);
   border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
 }
 .metrics-grid strong {
   font: 25px var(--font-mono);
-  color: var(--ink-2);
+  color: var(--ink);
 }
 .metrics-grid small {
   color: var(--ink-2);
@@ -1045,11 +1068,12 @@
 .resource-state {
   display: grid;
   justify-items: start;
-  gap: 16px;
-  padding: 40px;
+  gap: 12px;
+  padding: clamp(16px, 3vw, 32px);
   margin-top: 24px;
   border: 1px solid var(--hairline);
-  background: var(--soft);
+  border-radius: 16px;
+  background: var(--surface);
   line-height: 1.8;
   color: var(--ink-2);
 }
@@ -1139,6 +1163,7 @@
 .secondary {
   min-height: 44px;
   padding: 10px 16px;
+  border-radius: 10px;
   border: 1px solid var(--hairline);
   background: var(--surface);
   color: var(--ink);
@@ -1373,6 +1398,12 @@
   color: var(--ink);
 }
 
+.create-task-actions .primary {
+  justify-self: end;
+  min-height: 44px;
+  border-radius: 10px;
+}
+
 .primary:hover:not(:disabled) {
   background: var(--blue-hover);
 }
@@ -1463,8 +1494,12 @@
 }
 
 .run-create-panel {
-  margin-top: 32px;
-  max-width: 900px;
+  margin-top: 24px;
+  max-width: 820px;
+  padding: clamp(16px, 3vw, 32px);
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  background: var(--surface);
 }
 
 :is(.run-create-form, .run-lifecycle-panel, .policy-switch-form) fieldset {
@@ -1489,6 +1524,7 @@
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--hairline);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -1505,4 +1541,33 @@
 
 :is(.run-create-panel, .run-lifecycle-panel) {
   overflow-wrap: anywhere;
+}
+
+.create-task-fields,
+.create-task-actions {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.create-task-fields h3 {
+  margin: 0;
+  font: 600 14px/1.5 var(--font-sans);
+  color: var(--ink);
+}
+
+.create-task-fields p,
+.create-task-actions p {
+  margin: 0;
+}
+
+.create-task-actions {
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+}
+
+@media (max-width: 640px) {
+  .create-task-actions .primary {
+    justify-self: stretch;
+  }
 }

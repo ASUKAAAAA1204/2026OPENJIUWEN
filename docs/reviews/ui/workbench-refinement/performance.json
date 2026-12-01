@@ -1,0 +1,628 @@
+{
+  "mode": "local-production-preview",
+  "at": "2026-12-01T16:14:11.894Z",
+  "browser": "156.0.8078.4",
+  "cache": "disabled",
+  "thresholds": {
+    "domContentLoadedMs": 1500,
+    "lcpMs": 2500,
+    "operationMs": 200,
+    "navigationMs": 200,
+    "cls": 0.05,
+    "maxLongTaskMs": 100,
+    "eventDurationMs": 200
+  },
+  "note": "One observation per page/source/width, Chromium desktop local loopback; synthetic authorized service responses, no CPU/network throttling, no backend/model latency, no field INP or percentile claim. Operation duration starts with the control visible and includes Playwright overhead and the response/render assertion. All pages use HTTP API fixtures.",
+  "samples": [
+    {
+      "section": "工作台",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 213.98469999999998,
+      "domContentLoadedMs": 57,
+      "lcpMs": 120,
+      "operationMs": 87.90649999999982,
+      "navigationMs": 54.784200000000055,
+      "cls": 0.012846277675968795,
+      "shifts": [
+        {
+          "value": 0.012846277675968795,
+          "nodes": [
+            "FOOTER.workbench-footer",
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [
+        50
+      ],
+      "eventDurationMs": 64
+    },
+    {
+      "section": "运行记录",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 123.05080000000021,
+      "domContentLoadedMs": 31.69999999552965,
+      "lcpMs": 60,
+      "operationMs": 58.57960000000003,
+      "navigationMs": 40.152100000000246,
+      "cls": 0.00015259137356395748,
+      "shifts": [
+        {
+          "value": 0.00015259137356395748,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "人工审批",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 136.38869999999997,
+      "domContentLoadedMs": 30.399999998509884,
+      "lcpMs": 108,
+      "operationMs": 89.10960000000023,
+      "navigationMs": 43.40110000000004,
+      "cls": 0.00015259137356395748,
+      "shifts": [
+        {
+          "value": 0.00015259137356395748,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 32
+    },
+    {
+      "section": "证据与债务",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 142.23319999999967,
+      "domContentLoadedMs": 31.200000002980232,
+      "lcpMs": 116,
+      "operationMs": 87.70630000000028,
+      "navigationMs": 44.609500000000025,
+      "cls": 0.00015259137356395748,
+      "shifts": [
+        {
+          "value": 0.00015259137356395748,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 48
+    },
+    {
+      "section": "版本评估",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 157.76829999999973,
+      "domContentLoadedMs": 31.69999999552965,
+      "lcpMs": 108,
+      "operationMs": 21.78150000000005,
+      "navigationMs": 48.86040000000048,
+      "cls": 0.019567913257405263,
+      "shifts": [
+        {
+          "value": 0.00015259137356395748,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        },
+        {
+          "value": 0.019415321883841305,
+          "nodes": [
+            "DIV.metrics-grid",
+            "DIV.section-heading"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 32
+    },
+    {
+      "section": "设置",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 119.88709999999992,
+      "domContentLoadedMs": 28.799999997019768,
+      "lcpMs": 68,
+      "operationMs": 89.56259999999929,
+      "navigationMs": 43.29269999999997,
+      "cls": 0.00015259137356395748,
+      "shifts": [
+        {
+          "value": 0.00015259137356395748,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 40
+    },
+    {
+      "section": "运行详情",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 157.07539999999972,
+      "domContentLoadedMs": 35.399999998509884,
+      "lcpMs": 68,
+      "operationMs": 18.024900000000343,
+      "navigationMs": 49.70340000000033,
+      "cls": 0.003606030239947703,
+      "shifts": [
+        {
+          "value": 0.00015259137356395748,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        },
+        {
+          "value": 0.003453438866383745,
+          "nodes": [
+            "SECTION.detail-panel run-relations"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "工作台",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1024,
+      "loadMs": 121.46489999999994,
+      "domContentLoadedMs": 29.69999999552965,
+      "lcpMs": 56,
+      "operationMs": 84.84990000000016,
+      "navigationMs": 48.781299999999646,
+      "cls": 0.018549700048234728,
+      "shifts": [
+        {
+          "value": 0.018549700048234728,
+          "nodes": [
+            "FOOTER.workbench-footer",
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 32
+    },
+    {
+      "section": "运行记录",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1024,
+      "loadMs": 123.78089999999975,
+      "domContentLoadedMs": 30.899999998509884,
+      "lcpMs": 60,
+      "operationMs": 57.43249999999989,
+      "navigationMs": 73.63920000000053,
+      "cls": 0.0003017554018232557,
+      "shifts": [
+        {
+          "value": 0.0003017554018232557,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "人工审批",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1024,
+      "loadMs": 137.5042000000003,
+      "domContentLoadedMs": 34.70000000298023,
+      "lcpMs": 64,
+      "operationMs": 86.11470000000008,
+      "navigationMs": 46.27840000000015,
+      "cls": 0.0003017554018232557,
+      "shifts": [
+        {
+          "value": 0.0003017554018232557,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 32
+    },
+    {
+      "section": "证据与债务",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1024,
+      "loadMs": 126.18119999999908,
+      "domContentLoadedMs": 27.5,
+      "lcpMs": 100,
+      "operationMs": 83.94470000000001,
+      "navigationMs": 47.692800000000716,
+      "cls": 0.0003017554018232557,
+      "shifts": [
+        {
+          "value": 0.0003017554018232557,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 48
+    },
+    {
+      "section": "版本评估",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1024,
+      "loadMs": 149.5699999999997,
+      "domContentLoadedMs": 31.100000001490116,
+      "lcpMs": 108,
+      "operationMs": 19.45879999999852,
+      "navigationMs": 49.98500000000058,
+      "cls": 0.029391333725717332,
+      "shifts": [
+        {
+          "value": 0.0003017554018232557,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        },
+        {
+          "value": 0.029089578323894076,
+          "nodes": [
+            "DIV.metrics-grid",
+            "DIV.section-heading"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "设置",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1024,
+      "loadMs": 121.85449999999946,
+      "domContentLoadedMs": 28.399999998509884,
+      "lcpMs": 60,
+      "operationMs": 88.58990000000085,
+      "navigationMs": 45.66320000000087,
+      "cls": 0.0003017554018232557,
+      "shifts": [
+        {
+          "value": 0.0003017554018232557,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 56
+    },
+    {
+      "section": "运行详情",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1024,
+      "loadMs": 139.8809000000001,
+      "domContentLoadedMs": 31.700000002980232,
+      "lcpMs": 56,
+      "operationMs": 17.582000000000335,
+      "navigationMs": 47.01959999999963,
+      "cls": 0.004280067019992405,
+      "shifts": [
+        {
+          "value": 0.0003017554018232557,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        },
+        {
+          "value": 0.003978311618169149,
+          "nodes": [
+            "SECTION.audit-detail"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "工作台",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 390,
+      "loadMs": 107.34260000000177,
+      "domContentLoadedMs": 25.19999999552965,
+      "lcpMs": 44,
+      "operationMs": 76.58929999999964,
+      "navigationMs": 53.36110000000008,
+      "cls": 0.0004806275720164609,
+      "shifts": [
+        {
+          "value": 0.0004806275720164609,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "运行记录",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 390,
+      "loadMs": 115.96340000000055,
+      "domContentLoadedMs": 26,
+      "lcpMs": 48,
+      "operationMs": 56.40430000000015,
+      "navigationMs": 43.10479999999916,
+      "cls": 0.0004806275720164609,
+      "shifts": [
+        {
+          "value": 0.0004806275720164609,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "人工审批",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 390,
+      "loadMs": 128.69150000000081,
+      "domContentLoadedMs": 27.899999998509884,
+      "lcpMs": 48,
+      "operationMs": 84.17790000000059,
+      "navigationMs": 45.70889999999963,
+      "cls": 0.0004806275720164609,
+      "shifts": [
+        {
+          "value": 0.0004806275720164609,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "证据与债务",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 390,
+      "loadMs": 131.23500000000058,
+      "domContentLoadedMs": 31.19999999552965,
+      "lcpMs": 52,
+      "operationMs": 79.16080000000147,
+      "navigationMs": 52.453599999998914,
+      "cls": 0.0004806275720164609,
+      "shifts": [
+        {
+          "value": 0.0004806275720164609,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "版本评估",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 390,
+      "loadMs": 118.81109999999899,
+      "domContentLoadedMs": 27.399999998509884,
+      "lcpMs": 52,
+      "operationMs": 18.46549999999843,
+      "navigationMs": 51.62250000000131,
+      "cls": 0.0004806275720164609,
+      "shifts": [
+        {
+          "value": 0.0004806275720164609,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "设置",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 390,
+      "loadMs": 113.0073999999986,
+      "domContentLoadedMs": 27.399999998509884,
+      "lcpMs": 48,
+      "operationMs": 93.36360000000059,
+      "navigationMs": 39.500600000001214,
+      "cls": 0.0004806275720164609,
+      "shifts": [
+        {
+          "value": 0.0004806275720164609,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "运行详情",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 390,
+      "loadMs": 125.14810000000034,
+      "domContentLoadedMs": 31.799999997019768,
+      "lcpMs": 48,
+      "operationMs": 16.640599999998813,
+      "navigationMs": 47.15929999999935,
+      "cls": 0.005814423868312758,
+      "shifts": [
+        {
+          "value": 0.0004806275720164609,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        },
+        {
+          "value": 0.0053337962962962965,
+          "nodes": [
+            "SECTION.audit-detail"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "工作台",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 320,
+      "loadMs": 113.8835999999992,
+      "domContentLoadedMs": 26.799999997019768,
+      "lcpMs": 48,
+      "operationMs": 75.59680000000117,
+      "navigationMs": 38.08519999999953,
+      "cls": 0,
+      "shifts": [],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "运行记录",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 320,
+      "loadMs": 113.22079999999914,
+      "domContentLoadedMs": 26.799999997019768,
+      "lcpMs": 48,
+      "operationMs": 56.39340000000084,
+      "navigationMs": 46.69340000000011,
+      "cls": 0,
+      "shifts": [],
+      "longTasks": [],
+      "eventDurationMs": 16
+    },
+    {
+      "section": "人工审批",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 320,
+      "loadMs": 126.1823000000004,
+      "domContentLoadedMs": 30.899999998509884,
+      "lcpMs": 48,
+      "operationMs": 79.04130000000077,
+      "navigationMs": 54.57900000000154,
+      "cls": 0,
+      "shifts": [],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "证据与债务",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 320,
+      "loadMs": 123.98700000000099,
+      "domContentLoadedMs": 26.80000000447035,
+      "lcpMs": 60,
+      "operationMs": 88.34080000000176,
+      "navigationMs": 43.47940000000017,
+      "cls": 0,
+      "shifts": [],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "版本评估",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 320,
+      "loadMs": 126.51699999999983,
+      "domContentLoadedMs": 27.19999999552965,
+      "lcpMs": 44,
+      "operationMs": 18.099600000001374,
+      "navigationMs": 49.01440000000002,
+      "cls": 0,
+      "shifts": [],
+      "longTasks": [],
+      "eventDurationMs": 24
+    },
+    {
+      "section": "设置",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 320,
+      "loadMs": 119.00730000000112,
+      "domContentLoadedMs": 29,
+      "lcpMs": 48,
+      "operationMs": 86.40000000000146,
+      "navigationMs": 43.98029999999926,
+      "cls": 0,
+      "shifts": [],
+      "longTasks": [],
+      "eventDurationMs": 16
+    },
+    {
+      "section": "运行详情",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 320,
+      "loadMs": 128.05619999999908,
+      "domContentLoadedMs": 31.299999997019768,
+      "lcpMs": 44,
+      "operationMs": 16.342499999998836,
+      "navigationMs": 49.632000000001426,
+      "cls": 0.0053337962962962965,
+      "shifts": [
+        {
+          "value": 0.0053337962962962965,
+          "nodes": [
+            "SECTION.audit-detail"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 16
+    }
+  ]
+}

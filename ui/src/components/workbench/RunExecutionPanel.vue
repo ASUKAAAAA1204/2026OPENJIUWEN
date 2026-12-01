@@ -9,7 +9,8 @@ const outputTruncated = ref(false), eventsTruncated = ref(false)
 const requestId = ref(''), lastEventId = ref(0), turnId = ref('')
 const toolOutcomeUnknown = ref(false)
 const checking = ref(true), stateError = ref(''), executionRevision = ref(''), restored = ref(false)
-const statusLabel = computed(() => checking.value ? '核对执行状态' : stateError.value || !executionRevision.value ? '状态待确认' : ({ idle: '未启动', connecting: '正在连接', streaming: '运行中', reconnecting: '正在重连', completed: '本轮完成', failed: '本轮失败', unknown: '结果待核对', review: '结果待核对' })[status.value])
+const waitingForApproval = computed(() => Boolean(approvalId.value && busy.value))
+const statusLabel = computed(() => checking.value ? '核对执行状态' : stateError.value || !executionRevision.value ? '状态待确认' : waitingForApproval.value ? '等待审批' : ({ idle: '未启动', connecting: '正在连接', streaming: '运行中', reconnecting: '正在重连', completed: '本轮完成', failed: '本轮失败', unknown: '结果待核对', review: '结果待核对' })[status.value])
 const canStart = computed(() => !!executionRevision.value && !checking.value && !stateError.value && !busy.value && !props.locked && !['closed'].includes(props.state) && status.value === 'idle')
 watch(busy, value => emit('busy', value), { flush: 'sync' })
 watch(approvalId, value => emit('approval', value || null), { flush: 'sync' })
@@ -101,16 +102,22 @@ onScopeDispose(() => { revision++; controller?.abort(); emit('busy', false); emi
 </script>
 <template>
   <section v-if="state !== 'closed'" class="detail-panel run-execution-panel" aria-label="Agent 运行控制">
-    <div class="section-heading"><div><p class="eyebrow">AGENT EXECUTION / {{ runId }}</p><h2>Agent 运行</h2></div><span class="outline-label" role="status" aria-atomic="true">{{ statusLabel }}</span></div>
+    <div class="section-heading"><div><p class="eyebrow">AGENT EXECUTION / {{ runId }}</p><h2>Agent 运行</h2></div><span class="execution-status" role="status" aria-atomic="true" :data-tone="waitingForApproval || status === 'review' || status === 'unknown' ? 'attention' : status === 'completed' ? 'success' : 'neutral'">{{ statusLabel }}</span></div>
     
     <p class="muted">任务内容：{{ title }}</p>
     <p v-if="checking" role="status">正在查询服务端执行状态，不会自动启动任务或恢复执行连接。</p>
     <div v-else-if="stateError" class="approval-error approval-feedback" role="alert"><p>{{ stateError }}</p><button class="secondary" :disabled="busy || locked" @click="loadState">重新读取执行状态</button></div>
     <p v-else-if="status === 'idle' && executionRevision" class="muted">服务端确认此段尚未启动。运行登记只创建任务边界；此操作才会请求 Agent 开始处理。</p>
     <p v-if="restored" class="muted">已恢复服务端执行状态；此前输出未保存在本页。连接会从同一请求的事件起点续查，完整结果请查看运行账本。</p>
-    <p v-if="busy" class="inline-feedback" role="status">{{ status === 'reconnecting' ? '连接中断，正在用同一请求标识续读；不会重复启动任务。' : approvalId ? `等待人工审批 ${approvalId}，执行流保持连接。` : status === 'connecting' ? '正在核验会话并连接运行流…' : '正在接收运行事件…' }}</p>
+    <p v-if="busy && !waitingForApproval" class="inline-feedback" role="status">{{ status === 'reconnecting' ? '连接中断，正在用同一请求标识续读；不会重复启动任务。' : status === 'connecting' ? '正在核验会话并连接运行流…' : '正在接收运行事件…' }}</p>
     <div v-if="error" class="approval-error approval-feedback" :role="status === 'unknown' || status === 'review' ? 'alert' : 'status'"><p>{{ error }}</p><button v-if="status === 'unknown'" class="secondary" :disabled="busy" @click="execute(true)">重新连接同一执行</button></div>
-    <button v-if="approvalId" class="secondary" :disabled="!busy" @click="emit('approval', approvalId)">查看并处理此审批</button>
+    <div v-if="waitingForApproval" class="execution-handoff">
+      <div>
+        <h3>等待人工审批 {{ approvalId }}</h3>
+        <p>审批人需要核对执行范围。返回此运行后可继续查看同一轮执行。</p>
+      </div>
+      <button type="button" class="primary" @click="emit('approval', approvalId)">查看并处理此审批</button>
+    </div>
     <button v-if="canStart" class="primary" type="button" @click="execute()">启动 Agent 运行</button>
     <div v-if="output" class="execution-output"><h3>Agent 输出</h3><p class="muted">输出区可独立滚动；聚焦后使用方向键或 PageDown 阅读。</p><p v-if="outputTruncated" class="inspector-note" role="status">输出预览仅保留最近 50,000 个字符，较早内容已从本页预览移除；此预览不是完整账本或证据导出。</p><pre tabindex="0" role="region" aria-label="Agent 输出，可滚动阅读">{{ output }}</pre></div>
     <p v-if="eventsTruncated" class="inspector-note" role="status">本页仅展示最近 100 条运行事件；完整决策与证据请刷新运行账本核对。</p>
@@ -119,3 +126,63 @@ onScopeDispose(() => { revision++; controller?.abort(); emit('busy', false); emi
     </ol>
   </section>
 </template>
+
+<style scoped>
+.execution-status {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.execution-status[data-tone='attention'] {
+  background: var(--accent-wash);
+  color: var(--accent-warm);
+}
+
+.execution-status[data-tone='success'] {
+  color: var(--success);
+}
+
+.execution-handoff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block: 16px;
+  padding: clamp(12px, 3vw, 20px);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--accent-wash);
+}
+
+.execution-handoff h3,
+.execution-handoff p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.execution-handoff h3 {
+  margin-bottom: 4px;
+  color: var(--accent-warm);
+  font-size: 14px;
+}
+
+.execution-handoff p {
+  color: var(--ink-2);
+}
+
+.execution-handoff .primary {
+  min-height: 44px;
+  border-radius: 10px;
+}
+
+@media (max-width: 640px) {
+  .execution-handoff .primary {
+    width: 100%;
+  }
+}
+</style>
