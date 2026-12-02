@@ -110,3 +110,9 @@ PowerShell 7：`& scripts/verify_ui_central_local.ps1 -SdkFramework <框架名> 
 - 新版接口对齐补验：生成 OpenAPI 与实际应用的 30 个 v2.7 方法/路径集合完全一致；对全部操作用有效合成参数请求，28 个返回 401，匿名会话 200，登录缺 CSRF 返回 403。包括新增的两个复核操作。证据：`outputs/current-route-matrix-20261202/summary.json`；不当作认证后业务响应的全覆盖。
 
 - 在线联调发送边界预检通过：固定合成任务通过正式 AsyncOpenAI 序列化与 HTTPX 内存传输，核对目的地址、请求字段、唯一文件工具 schema 和回执解析；未读真实密钥、未联网。复验报告：`outputs/online-model-preflight-20261202/summary.json`，不作在线通过凭证。
+
+### 经授权的在线验收（2026-12-03）
+
+本轮经用户明确允许，仅向 DeepSeek 官方服务发送固定合成任务、文件工具描述与必要模型参数。三框架独立 worker 经真实中央服务公共 HTTP/SSE 完成批准、拒绝、超时共 9/9；每项账本链和 SSE 重放一致，三个批准样本字节正确，拒绝/超时均未写入。报告：`outputs/b-live-authorized-20261203-002756.json`。启动所需的 python-dotenv/rfc8785 已由本机既有依赖补齐，未存储凭据。该报告通过公共接口操作者驱动；Vue 与同一批 SDK 的本地固定回复联调见前文，不能合并声称已完成 Vue+在线模型同一运行。实际语音读屏仍未签收。
+
+当前交接：[完成清单](TemisGuard-v2.7_前端与成员A完成清单_2026-12-03.md) · [缺口清单](TemisGuard-v2.7_前端与成员A缺口清单_2026-12-03.md)。
