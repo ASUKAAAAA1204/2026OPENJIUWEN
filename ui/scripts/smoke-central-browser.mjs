@@ -9,6 +9,20 @@ const { TEMIS_JOINT_PASSWORD: password, TEMIS_JOINT_ARTIFACTS: out } = process.e
 if (!password || !out) throw new Error('Set TEMIS_JOINT_PASSWORD and TEMIS_JOINT_ARTIFACTS')
 const url = process.env.TEMIS_JOINT_UI || 'http://127.0.0.1:18108'
 await mkdir(out, { recursive: true })
+async function captureWidths(page, name) {
+  const original = page.viewportSize()
+  const widths = process.env.TEMIS_JOINT_CAPTURE_WIDTHS === '1' ? [1440, 1024, 390, 320] : [320]
+  try {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: original?.height ?? 900 })
+      await page.evaluate(() => document.fonts.ready)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name + ': overflow at ' + width)
+      await page.screenshot({ path: join(out, name + '-' + width + '.png'), fullPage: true, animations: 'disabled' })
+    }
+  } finally {
+    if (original) await page.setViewportSize(original)
+  }
+}
 async function exerciseLocalApproval(page, id, out) {
   const { TEMIS_JOINT_WORKER_ID: worker, TEMIS_JOINT_WORKER_TOKEN: token,
     TEMIS_JOINT_CENTRAL: central, TEMIS_JOINT_WORKSPACE: workspace } = process.env
@@ -137,7 +151,7 @@ async function exerciseLocalApproval(page, id, out) {
     if (reviewNoEffect) await assert.rejects(readFile(path), { code: 'ENOENT' })
     else assert.equal(await readFile(path, 'utf8'), content)
     assert.equal(await panel.getByRole('button', { name: '启动 Agent 运行' }).count(), 0)
-    await page.screenshot({ path: join(out, 'unknown-outcome-320.png'), fullPage: true, animations: 'disabled' })
+    await captureWidths(page, 'unknown-outcome')
     let review
     if (reviewNoEffect) {
       const card = panel.getByRole('region', { name: '未知结果人工复核' })
@@ -164,7 +178,7 @@ async function exerciseLocalApproval(page, id, out) {
       await writeFile(join(out, 'outcome-review-keyboard.json'), JSON.stringify({
         viewport_width: 320, focus_order: focusOrder, aria_snapshot: a11yTree, speech_verified: false,
       }, null, 2))
-      await page.screenshot({ path: join(out, 'outcome-review-keyboard-320.png'), fullPage: true, animations: 'disabled' })
+      await captureWidths(page, 'outcome-review-keyboard')
       await card.getByLabel('复核结论').selectOption('confirmed_no_effect')
       await card.getByLabel('证据编号或位置').fill('browser-fixture-empty-workspace')
       await card.getByLabel('复核说明').fill('本轮本地协议测试端已停止执行，核对工作区无写入。')
@@ -229,7 +243,7 @@ async function exerciseLocalApproval(page, id, out) {
   }
   await page.getByRole('button', { name: '查看关联运行详情' }).click()
   await panel.getByText('本轮完成', { exact: true }).waitFor()
-  await page.screenshot({ path: join(out, 'approved-turn-320.png'), fullPage: true, animations: 'disabled' })
+  await captureWidths(page, 'approved-turn')
   return { run_id: id, turn_id: turn.turn_id, approval_id: gate.approval_id, decision_id: decision,
     worker: 'local protocol fixture; no SDK or external model', reconnect, vue_reconnected_after: vueReconnect ? 3 : null }
 }
@@ -247,7 +261,7 @@ async function exerciseSdkApproval(page, id, framework) {
   await page.getByRole('button', { name: '查看关联运行详情' }).click()
   await panel.getByText('本轮完成', { exact: true }).waitFor()
   assert.equal(await readFile(path, 'utf8'), 'local SDK receipt')
-  await page.screenshot({ path: join(out, 'sdk-approved-320.png'), fullPage: true, animations: 'disabled' })
+  await captureWidths(page, 'sdk-approved')
   return { run_id: id, framework: framework.name, version: framework.version,
     model: 'local-fixed-sdk-test', status: 'completed', file_present_after_approval: true }
 }
@@ -322,7 +336,7 @@ try {
     assert.equal(result.chain.status, 'verified')
     assert.deepEqual(result.decisions, [])
     await page.getByRole('heading', { name: '运行详情', exact: true }).waitFor()
-    await page.screenshot({ path: join(out, 'run-registered-320.png'), fullPage: true, animations: 'disabled' })
+    await captureWidths(page, 'run-registered')
     evidence.responses.push({ operation: 'POST runs/create', status: created.status() },
       { operation: 'GET run audit', status: audit.status() })
     evidence.registration = { run_id: id, segment: 1, decisions: 0 }
@@ -352,7 +366,7 @@ try {
         await lifecycle.getByText('运行生命周期与操作', { exact: true }).click()
       }
       await closedStatus.waitFor()
-      await page.screenshot({ path: join(out, 'run-closed-320.png'), fullPage: true, animations: 'disabled' })
+      await captureWidths(page, 'run-closed')
       evidence.responses.push({ operation: 'POST run close', status: closed.status() })
     }
     const returnToRun = page.getByRole('button', { name: /返回运行执行详情|查看关联运行详情/ })
@@ -437,7 +451,7 @@ try {
       await page.getByLabel('读数范围').selectOption(id)
       await page.getByRole('heading', { name: '运行读数', exact: true }).waitFor()
       await page.getByText(/服务端配置修订/).waitFor()
-      await page.screenshot({ path: join(out, 'closed-run-readings-320.png'), fullPage: true, animations: 'disabled' })
+      await captureWidths(page, 'closed-run-readings')
       evidence.responses.push({ operation: 'GET evaluations', status: evaluation.status() },
         { operation: 'GET management', status: management.status() })
       if (process.env.TEMIS_JOINT_MANAGEMENT_WRITE === '1') {
@@ -494,7 +508,7 @@ try {
         assert.equal(quote.items.length, debtSample ? 2 : 0)
         assert.equal(quote.total_minor, quote.items.reduce((sum, item) => sum + item.amount_minor, 0))
         assert.equal(quote.total_minor, debtSample ? 40000 : 0)
-        await page.screenshot({ path: join(out, 'management-block-and-zero-quote.png'), fullPage: true, animations: 'disabled' })
+        await captureWidths(page, 'management-assessment')
         await configure('停用整改报价', 'remediation_quote', false)
         await configure('停用发布闸', 'release_gate', false)
         evidence.management_assessment = { verdict: 'BLOCK', quote_total_minor: quote.total_minor,
@@ -511,7 +525,7 @@ try {
         assert.equal(debtData.items.filter(item => item.run_id === id && item.mark_type === 'NO_EVIDENCE').length, 2)
         await page.getByRole('heading', { name: '证据与债务', exact: true }).waitFor()
         await page.getByRole('button', { name: /缺少证据/ }).first().waitFor()
-        await page.screenshot({ path: join(out, 'central-open-debts-320.png'), fullPage: true, animations: 'disabled' })
+        await captureWidths(page, 'central-open-debts')
         if (process.env.TEMIS_JOINT_RESOLVE_DEBT === '1') {
           const item = debtData.items.find(entry => entry.run_id === id && entry.mark_type === 'NO_EVIDENCE')
           const proof = JSON.parse(execFileSync(process.env.TEMIS_JOINT_PYTHON,
@@ -536,7 +550,7 @@ try {
           assert.equal(latest.items.filter(entry => entry.run_id === id && entry.status === 'open').length, 1)
           evidence.debt_resolution = { resolved: true, debt_id: item.debt_id, original_weight: item.weight,
             final_reading_unchanged: true, evidence_source: 'typed synthetic local fixture' }
-          await page.screenshot({ path: join(out, 'central-resolved-debt-320.png'), fullPage: true, animations: 'disabled' })
+          await captureWidths(page, 'central-resolved-debt')
         }
 
       }
