@@ -106,3 +106,7 @@ PowerShell 7：`& scripts/verify_ui_central_local.ps1 -SdkFramework <框架名> 
 | 复核权限分离 | `outputs/outcome-review-rbac-20261202/summary.json` | 匿名 401；他人开发者 403；审计和运营仅可读；值班可复核但不可恢复，由具备运行执行权限的账号另行恢复 |
 
 最后仍待签收：对三框架的在线模型实测、实际语音读屏。当前不把本地模型回复或辅助功能树记为通过；没有在未授权状态下发送外部请求。
+
+- 新版接口对齐补验：生成 OpenAPI 与实际应用的 30 个 v2.7 方法/路径集合完全一致；对全部操作用有效合成参数请求，28 个返回 401，匿名会话 200，登录缺 CSRF 返回 403。包括新增的两个复核操作。证据：`outputs/current-route-matrix-20261202/summary.json`；不当作认证后业务响应的全覆盖。
+
+- 在线联调发送边界预检通过：固定合成任务通过正式 AsyncOpenAI 序列化与 HTTPX 内存传输，核对目的地址、请求字段、唯一文件工具 schema 和回执解析；未读真实密钥、未联网。复验报告：`outputs/online-model-preflight-20261202/summary.json`，不作在线通过凭证。
