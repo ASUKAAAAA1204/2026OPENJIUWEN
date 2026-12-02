@@ -74,9 +74,13 @@ flowchart LR
 |---|---|
 | 产品规格 | v2.7 已冻结，16 页 PDF |
 | 后端代码 | 现有流水线沿用 ARS；B 已新增 `engine/v27/` 离线计算入口，输出标记、债务、8 项读数与 Skill 聚合 |
+| 运行文件评测 | 按新版分工由 C 提供 `scripts/c_v27_evaluate.py`，读取运行信息、事件流和证据内容，复用 v2.7 引擎输出标记、债务与八项读数 |
+| M1 账本评测 | C 新增 `scripts/c_v27_ledger_evaluate.py`，只读消费 A 的 SQLite/签名导出包；sidecar 提供分析上下文；不完整债务映射明确报告 |
+| 管理计算 | C 新增 `evaluation/management.py`，提供版本快照/比较、显式规则的发布评估、显式费率卡的债务估价；真实服务授权与发布另需接线 |
 | 债务模块 | B 的 v2.7 投影按 high/mid/low 加权、消解只追加；C 的 `ledger/debt_tracker.py` 仍为旧 CU 模型，持久化接线待联调 |
-| Studio UI | 根目录已有 Vue Studio 源码与测试，当前仍展示 ARS；v2.7 展示与接口接线待实现 |
-| 测试 | `tests/` 已覆盖旧 ARS 与 v2.7 计算；SDK 采集集成需另配环境验证 |
+| 后端平台 | `backend` 分支新增 FastAPI 中央服务、SQLite 主账本、单写者队列、本地账号/CSRF、审批、SSE、导出与接口文档；三框架真实 SDK 阻断适配仍待实现 |
+| Studio UI | 已有 v2.7 工作台与前端契约；本次未修改 `ui/`，界面联调需按 `docs/api/generated/reference.md` 接入 |
+| 测试 | 新增 Python core/SDK 两个独立 CI profile，各固定 nodeid 连跑三轮；平台 API 另有 `tests/platform` 与 `platform-api` CI job |
 | 文档构建 | PRD PDF 与架构图均可由脚本重复生成 |
 
 ## 6. 口径迁移
@@ -104,9 +108,42 @@ python scripts/b_v27_demo.py --output outputs/b_v27_demo/report.json
 
 债务初始 6 条、权重 11；消解 3 条后剩余 3 条、权重 5，原始事件保留。接口和接入边界见 [B v2.7 契约](docs/api/B_V27_CONTRACT.md) 与 [本轮交接](docs/handoff/B_v27_R1_2026-11-11.md)。
 
+C 的运行文件评测入口（下例仍为合成数据，可替换三个输入文件）：
+
+```bash
+python scripts/c_v27_evaluate.py --run fixtures/c_v27/run.json --events fixtures/c_v27/events.jsonl --evidence fixtures/c_v27/evidence.json --expected fixtures/c_v27/expected.json --output outputs/c_v27/report.json
+```
+
+样例包含三类标记，债务权重从 6 变为 5；报告保留消解前后状态与事件。`--expected` 可省略；回放结果消费上游事实，证据校验限于内容哈希。文件字段、退出码、历史续算及联调边界见 [C 评测说明](docs/handoff/C_V27_EVALUATOR.md)。
+
+C 的 M1 账本输入及回归基线（输入文件由调用方提供）：
+
+```bash
+python scripts/c_v27_ledger_evaluate.py --context context.json --database ledger.db --output outputs/c-ledger.json
+python scripts/c_v27_ledger_evaluate.py --context context.json --bundle exported-bundle --public-key trusted-public.pem --output outputs/c-bundle.json
+python scripts/baseline/c_regression.py --profile core --require-lock --rounds 3 --output outputs/c-core-new
+```
+
+安装对应的 A 依赖锁后运行基线；SDK 用独立环境与 `--profile sdk`。M1 报告的链/签名校验不替代 Gate 回放，Risk/Skill 元数据来自显式上下文，typed debt 无法无损导入时退出 3。字段、管理计算 API、失败归因和待联调边界见 [C M1 与基线交接](docs/handoff/C_V27_M1_AND_BASELINE.md)。
+
 ```bash
 python -m pip install -e ".[dev]"
 ```
+
+### v2.7 中央服务（backend 分支）
+
+```bash
+python -m pip install -e ".[dev,api,ledger_crypto]"
+cp configs/platform.example.toml configs/platform.toml   # 按环境修改
+python scripts/migrate_db.py --config configs/platform.toml
+python scripts/create_admin.py --config configs/platform.toml
+python scripts/run_platform.py --config configs/platform.toml --no-workers
+```
+
+- 公共接口文档：[reference.md](docs/api/generated/reference.md)、[OpenAPI](docs/api/generated/openapi-v27.json)、[SSE Schema](docs/api/generated/events.schema.json)
+- 平台测试：`python -m pytest -q tests/platform`
+- 接口文档生成：`python scripts/export_openapi.py`
+- 三框架真实适配器尚未实现；`--no-workers` 只启动中央，worker 显式不可用时不注册虚假能力。
 
 跑一次真实运行（调用 DeepSeek，温度 0，读取 `fixtures/source/` 的行情快照，产出编译判定、日报、claim 与用量）：
 
@@ -156,7 +193,13 @@ src/assurance_ledger/
   schemas/      接口契约 C1–C13 校验
   rail/         S2 采集与成本
   engine/       规则编译、评分、改造方案
-  ledger/       证据包、检查、账本、债务台账
+  ledger/       证据包、检查、账本、债务台账；v2.7 单写者/迁移/导出
+  api/          FastAPI 中央服务、SSE、内部 worker API
+  auth/         本地账号、会话、CSRF、RBAC、限流
+  runs/         run/turn 生命周期、意图/Gate、审批、断言
+  policy/ gate/ 策略目录与四值判定
+  readings/     八项读数、债务、回放、管理计算
+  workers/ adapters/  worker 守护、内部协议、三框架适配入口
 scripts/        run_daily_agent / measure_ars / fetch_source / generate_sbom
 tests/          旧 ARS 与 v2.7 计算回归
 ui/             Vue Studio 源码与测试，v2.7 展示待接入

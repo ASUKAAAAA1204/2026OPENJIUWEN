@@ -216,3 +216,63 @@ docs/design/design_cheatsheet.md → 一页速查
 **认证与署名**：准备阶段缺少 Git 作者及 GitHub 登录；现已由用户完成登录，确认使用 `dingdingdinglei` 账号及其 GitHub noreply 邮箱署名。提交与 PR 发布状态以 Git / PR 记录为准。
 
 **下一步**：完成提交、推送和 PR；A/C/D 按交接边界联调。本次交付不构成 SDK 采集、真实 Gate、shadow 误报或签名账本验收。
+
+---
+
+### 2026-11-18 C v2.7 运行文件评测首轮
+
+**内容**：按新版分工接续 C，复用上一轮 B 的 `engine/v27`，新增运行信息、连续事件流与证据内容的文件适配器。检查引用归属及 RFC8785 内容哈希，输出三类标记、债务开立/消解历史与八项运行读数，支持预期值核对和债务历史续算。缺内容或哈希的证据不会凭摘要时间获得时效成功。B 计算代码及旧测试未改。
+
+**产出**：`scripts/c_v27_evaluate.py`、`evaluation/v27.py`、合成 `fixtures/c_v27/`、28 项适配层测试、[C 评测说明](handoff/C_V27_EVALUATOR.md)。当前工作分支为 `C-v27-evaluator-20261118`，基于 `3fd4504`。
+
+**验证**：`tests/` **564 passed、1 skipped、2 warnings**；样例 41 项预期一致；主审将上一轮 B 的 11→5 债务故事转换后核对 13 项比率/债务值并验证幂等恢复。旧 API 在受限沙箱内阻塞于 Windows socketpair，在允许本机回环通信后通过全量回归；未修改 API 或测试断言。
+
+**边界与下一步**：当前为本地文件评测契约，回放及重新过闸结果消费输入事实，内容哈希不认证来源或身份。需与新版 A 对接事件导出、SQLite、恢复及独立校验，与 B 对接真实 Gate/受控工具事实，与 D 对接 API 与界面；本轮不构成上述链路的验收。
+
+---
+
+### 2026-11-25 C v2.7 评测脚本 PR 交付复核
+
+**交付**：使用已认证的 `dingdingdinglei` 账号，将本轮 11 文件提交更新到 `origin/main@f78eb3c`，保留主分支其他成员的 UI、SDK 与审批实现。交付分支为 `C-v27-evaluator-20261118`，提交与 PR 状态以 Git / PR 记录为准。
+
+**复核**：当前基线相关测试 **130 passed**（B v2.7 102 项 + C 新增 28 项）；合成样例 41 项预期一致；上一轮 B 样例 13 项读数/债务及幂等续算通过；`git diff --check` 通过。11 月 18 日全量 564/1/2 为历史快照记录，未宣称今天重跑最新主分支全量测试。
+
+**边界**：本轮交付本地文件适配与离线评测；真实事件导出、SQLite、独立回放、Gate 事实以及 API/UI 消费该报告仍需联调。详见 [C 评测说明](handoff/C_V27_EVALUATOR.md)。
+
+---
+
+### 2026-11-25（C，约 1h）
+
+**内容**：复核最新 main 与 C 的 PR #12，补齐 A M1 账本评测适配、版本快照/对比、显式规则发布评估及债务报价；恢复 UI 命令边界测试，新增 Python core/SDK 三轮 CI。
+
+**产出**：[C 交接与联调边界](handoff/C_V27_M1_AND_BASELINE.md)、[本机基线证据](handoff/C_V27_BASELINE_EVIDENCE.json)。本机冻结 822 项，三轮均 821 passed / 1 登记 skip / 0 failed / 0 errors；A 写入器到 C 的独立核对 18 项通过。
+
+**阻塞**：本机缺 openjiuwen，SDK 预检 BLOCKED；本机 3.14 不等于 A 的锁环境。正式 Gate 回放、typed debt 消解映射及 D 真实授权/API 接线仍需联调。
+
+**下一步**：以 PR 检查验收 3.12 两个锁环境，按交接说明连接 A/B/D 的真实生产者和服务；不把纯计算/合成结果记作产品全链路验收。
+
+---
+
+### 2026-11-26 后端 FastAPI 平台 M1/M4 基础（backend 分支）
+
+**内容**：按 `draft/开发文档/TemisGuard-v2.7_FastAPI平台开发方案_2026-11-26.md` 在 `backend` 分支建立中央服务：配置、SQLite 前向迁移、单写者队列、Argon2id 本地账号、服务端会话/CSRF、五角色 RBAC、worker 注册/心跳/turn claim、意图先落账、四值 Gate、审批原子消费、SSE 重放、运行生命周期、八项读数/债务/回放/报价/发布评估、授权 JSONL 导出及公共接口文档生成。旧 `ledger.json` 与只读 `/api/*` 兼容接口保留，`ui/` 未改动。
+
+**产出**：`src/assurance_ledger/{api,auth,workers,policy,gate,runs,readings}/`、`ledger/{writer,migrations,chain,export}.py`、`configs/platform.example.toml`、`scripts/{run_platform,create_admin,migrate_db,backup_db,publish_policy,export_openapi}.py`、`docs/api/generated/`、`tests/platform/`。
+
+**验证**：`tests/platform` 36 项通过（会话/CSRF/限流、运行幂等与分页、SSE+审批、审批过期/参数指纹/重复消费、DENY/UNHOOKED/REWRITE、受控文件/命令/Git 工具、worker 内部协议+guarded_call、债务快照与消解历史、管理/报价、导出独立哈希校验、文档一致性）；连续多轮无失败。本机实测（Windows 11 / Python 3.14 / 单写者）：持久化 P95 1.374ms，Gate P95 0.4654ms。全量测试 1033 passed / 3 failed / 14 errors，失败与错误均为既有基线（缺 openjiuwen、pytest 9 nodeid 差异），未新增失败。
+
+**边界**：PRD 锁定的 `openjiuwen==0.1.20.post1` 当前不在 PyPI 公共索引（可检索最新为 `0.1.13.post1`），仓库也无对应 wheel；三框架真实 SDK 执行前阻断适配因此尚未实现，worker 内部协议与适配器入口已就绪，适配器缺失时显式退出、不注册虚假能力。`types.ts` 未生成；报价费率为合成示例，不代表生产计价。公共 API 文档只覆盖 `/api/v27` 与兼容接口，`/internal/v1/*` 不提供给前端。详见 [后端状态与联调边界](handoff/BACKEND_v27_STATUS.md)。
+
+**下一步**：为 openJiuwen/LangGraph/Agents 锁定版本并实现真实 guarded_call；补 11 类决策覆盖与三框架场景矩阵；接真实命令/文件/Git 受控工具；完成 M5 八项评测与 shadow/红队证据。
+
+---
+
+### 2026-11-26 Docker 部署验证
+
+**内容**：新增多阶段 `Dockerfile`（Node 构建现有 `ui/`、Nginx 非特权静态入口、Python 3.12 中央服务）、`docker-compose.yml`、Nginx 同源代理、容器入口脚本、非交互管理员初始化与演示 seed 脚本。`app` 以 UID 10001 非 root 运行，数据/输出/工作目录使用命名卷；`/internal/` 在 Nginx 层显式 404。
+
+**产出**：`Dockerfile`、`docker-compose.yml`、`.dockerignore`、`.env.example`、`deploy/nginx.conf`、`configs/platform.docker.toml`、`scripts/docker_entrypoint.sh`、`scripts/seed_demo.py`、[Docker 部署说明](deploy/DOCKER.md)。
+
+**验证**：`docker compose build` 成功；`docker compose up -d` 后 app/web 均 healthy；8080 登录、运行列表、审计、债务、评估通过；Nginx `/healthz` 200、`/internal/` 404；容器内 `id` 为 `uid=10001(temis)`。演示数据由 `scripts/seed_demo.py` 写入，属合成样例，不计三框架或产品验收。
+
+**边界**：三框架真实适配未完成，镜像默认不启动 worker，`/readyz` 在无 worker 时为 503；独立容器 worker 的回环鉴权仍需单独设计。镜像构建与本地 Compose 验证已完成，未推送镜像仓库。
