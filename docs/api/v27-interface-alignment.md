@@ -1,5 +1,7 @@
 # TemisGuard v2.7 前后端接口对齐与缺口清单
 
+> **合并后现状（2026-12-02，bridge 基线 `0eaad70`）**：合并本机 `origin/main@0ef406f` 后，中央服务已随分支引入。下列 28 个方法与路径均匹配 [生成的 OpenAPI](generated/openapi-v27.json)。字段、权限和真实 Vue 业务链路仍待联验。启动中央服务使用 `scripts/run_platform.py`，不要用旧只读 `scripts/serve_api.py` 代替。以下“未注册”的结论仅保留为合并前历史。
+
 基线：2026-12-01；本地 HEAD ada908e。范围为当前工作树的正式工作台适配器与可加载的 FastAPI 应用，不包含其他分支、未接 HTTP 的 Python 模块或部署环境。
 
 ## 已有接口及对齐处理
@@ -55,3 +57,7 @@ python -m pytest tests/test_c_api.py tests/test_c_api_schema.py -q
 - 应用可导入并读取路由表与 OpenAPI：4 个旧版业务操作，0 个 v2.7 操作。
 - Vite 配置实测默认解析到 `http://127.0.0.1:8008`，环境变量覆盖后解析到 `http://127.0.0.1:8000`。
 - API 回归：8 项通过，10 项失败；失败用例在本地 Python 加载 `_ssl` DLL 时中止，未完成 HTTP 回归。修复本地运行环境后重跑。
+
+## 中央服务本地联调
+
+Vite 默认代理至中央服务 8000；旧只读服务 8008 不再是默认目标。使用开发专用配置副本，将 `server.public_origin` 设为浏览器实际访问的 Vite 地址（默认 `http://127.0.0.1:5173`），保留 Origin/CSRF 检查，不修改生产配置。后端自定义端口时使用 `TEMISGUARD_API_TARGET` 覆盖。

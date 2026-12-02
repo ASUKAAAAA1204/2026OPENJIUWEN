@@ -70,6 +70,9 @@ def _backup_before_migration(config: PlatformConfig) -> None:
     shutil.copy2(path, config.storage.backups / f"platform-{stamp}.db")
 
 
+RECOVERY_SWEEP_SECONDS = 10
+
+
 async def _recovery_loop(state: PlatformState) -> None:
     while True:
         try:
@@ -81,7 +84,7 @@ async def _recovery_loop(state: PlatformState) -> None:
                 state.config)
         except Exception:
             logger.exception("turn/审批恢复扫描失败")
-        await asyncio.sleep(10)
+        await asyncio.sleep(RECOVERY_SWEEP_SECONDS)
 
 
 def create_app(config: PlatformConfig | None = None, *,

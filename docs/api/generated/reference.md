@@ -110,6 +110,8 @@ data: {"seq":7,"type":"tool_result","turn_id":"TURN-...","decision_id":"DEC-..."
 | POST | `/api/v27/runs/create` | 登记运行边界（不启动模型） | 平台管理员/开发者 |
 | GET | `/api/v27/runs/{run_id}/lifecycle` | 运行生命周期快照 | 可见该运行的角色 |
 | POST | `/api/v27/runs/{run_id}/resume` | 中断恢复，段号 +1 | 平台管理员/开发者（对象授权） |
+| GET | `/api/v27/runs/{run_id}/outcome-review` | 读取当前段未知结果复核状态 | 可见该运行的角色 |
+| POST | `/api/v27/runs/{run_id}/outcome-review` | 绑定原轮次补记人工复核，不启动执行 | 平台管理员或值班人员（对象授权） |
 | POST | `/api/v27/runs/{run_id}/close` | 关闭运行并生成八项读数 | 平台管理员/开发者（对象授权） |
 | GET | `/api/v27/runs/{run_id}/audit` | 运行审计快照与哈希链校验 | 可见该运行的角色 |
 | GET | `/api/v27/runs/{run_id}/execution-state` | 执行状态与修订 | 可见该运行的角色 |
@@ -203,6 +205,23 @@ data: {"seq":7,"type":"tool_result","turn_id":"TURN-...","decision_id":"DEC-..."
 - 认证：同源 Cookie；写请求需 `X-CSRF-Token` 与 `Idempotency-Key`
 - 响应要点：LifecycleReceipt；created=false，segment 精确 +1
 - 请求 Schema：`LifecycleAction`
+
+### GET /api/v27/runs/{run_id}/outcome-review
+
+读取当前段未知结果复核状态
+
+- 权限：可见该运行的角色
+- 认证：同源 Cookie
+- 响应要点：run_id、revision、segment、state、can_review 和可空 review
+
+### POST /api/v27/runs/{run_id}/outcome-review
+
+绑定原轮次补记人工复核，不启动执行
+
+- 权限：平台管理员或值班人员（对象授权）
+- 认证：同源 Cookie；写请求需 `X-CSRF-Token` 与 `Idempotency-Key`
+- 响应要点：含 audit_id、finding 和 snapshot；确认无副作用才可能另行恢复新段
+- 请求 Schema：`OutcomeReview`
 
 ### POST /api/v27/runs/{run_id}/close
 

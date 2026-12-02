@@ -270,6 +270,104 @@ def _can_close(db: sqlite3.Connection, run: RunRecord, user: Any,
     return True, "可关闭"
 
 
+_UNCONFIRMED_RESUME_REASON = "上次执行结果待核对，不能恢复或重复执行"
+
+
+def _queued_unknown_review(db, run_id: str):
+    rows = db.execute(
+        "SELECT review_id, reason FROM review_queue "
+        "WHERE run_id=? AND kind='UNKNOWN_OUTCOME' AND status='queued' LIMIT 2",
+        (run_id,)).fetchall()
+    return rows[0] if len(rows) == 1 else None
+
+
+def _reviewed_no_effect(db, turn_id: str) -> bool:
+    row = db.execute("SELECT body FROM events WHERE event_id=?", (
+        f"turn:{turn_id}:outcome-reviewed",)).fetchone()
+    if row is None:
+        return False
+    fact = json.loads(row["body"])
+    return (fact.get("registry_event") == "TURN_OUTCOME_REVIEWED"
+            and fact.get("turn_id") == turn_id
+            and fact.get("finding") == "confirmed_no_effect")
+
+
+def outcome_review_snapshot(db, config: PlatformConfig, run: RunRecord, user: Any) -> dict[str, Any]:
+    item = _queued_unknown_review(db, run.run_id)
+    turn = latest_turn(db, run.run_id, run.segment)
+    pending = item is not None and turn is not None and turn["status"] in ("unknown", "review")
+    return {"source": "ledger", "run_id": run.run_id, "revision": str(run.revision),
+            "segment": run.segment, "state": run.state,
+            "can_review": bool(pending and run.state != "closed" and rbac.can_approve(user)
+                               and rbac.can_view_run(user, run.__dict__, config.security)),
+            "review": ({"review_id": item["review_id"], "turn_id": turn["turn_id"],
+                        "reason": item["reason"]} if pending else None)}
+
+
+def review_unknown_run(writer, store, config: PlatformConfig, *, user: Any, run_id: str,
+                       payload: Mapping[str, Any], request_id: str) -> dict[str, Any]:
+    moment = datetime.now(timezone.utc)
+    request_id = idempotency.validate_request_id(request_id)
+    scope = f"run:{run_id}:outcome-review"
+    actor = rbac._value(user, "user_id")
+    digest = idempotency.fingerprint({"actor": actor, "payload": dict(payload)})
+
+    def job(db: sqlite3.Connection) -> dict[str, Any]:
+        run = require_run(db, run_id)
+        if not (rbac.can_approve(user) and rbac.can_view_run(user, run.__dict__, config.security)):
+            raise RunPermissionError("当前账号无权复核未知结果")
+        cached = idempotency.lookup(db, scope, request_id)
+        if cached is not None:
+            idempotency.require_same(cached, digest)
+            stored = idempotency.cached_response(cached)
+            if stored is not None:
+                return stored
+        if run.state == "closed":
+            raise ConditionFailed("关闭运行不可复核解封")
+        if (str(run.revision) != payload["expected_revision"] or run.segment != payload["expected_segment"]
+                or run.state != payload["expected_state"]):
+            raise RunConflict("运行版本已变化")
+        turn = latest_turn(db, run_id, run.segment)
+        item = _queued_unknown_review(db, run_id)
+        if (turn is None or turn["status"] not in ("unknown", "review") or item is None
+                or item["review_id"] != payload["review_id"] or turn["turn_id"] != payload["turn_id"]):
+            raise RunConflict("复核记录与当前未知轮次不匹配")
+        finding = payload["finding"]
+        evidence = payload["evidence_ref"].strip()
+        reason = payload["reason"].strip()
+        if (not evidence or not reason or finding not in ("confirmed_no_effect", "effect_present")
+                or payload.get("confirmed_all_effects_checked") is not True
+                or payload.get("confirmed_original_worker_stopped") is not True):
+            raise ConditionFailed("复核必须填写可查证据和结论")
+        if finding == "confirmed_no_effect":
+            completed = db.execute(
+                "SELECT 1 FROM turn_events WHERE turn_id=? AND type='tool_result' "
+                "AND json_extract(payload,'$.status')='EXEC_FINISHED' LIMIT 1",
+                (turn["turn_id"],)).fetchone()
+            if completed is not None:
+                raise ConditionFailed("该轮已有工具执行成功记录，不能按无副作用恢复")
+        fact = {"registry_event": "TURN_OUTCOME_REVIEWED", "run_id": run_id, "segment": run.segment,
+                "turn_id": turn["turn_id"], "review_id": item["review_id"], "actor_id": actor,
+                "finding": finding, "evidence_ref": evidence, "reason": reason,
+                "all_effects_checked": True, "original_worker_stopped": True,
+                "reviewed_at": utc_iso(moment)}
+        store.append_on(db, f"turn:{turn['turn_id']}:outcome-reviewed", fact)
+        db.execute("UPDATE review_queue SET status='reviewed', reviewed_at=? WHERE review_id=?",
+                   (utc_iso(moment), item["review_id"]))
+        db.execute("UPDATE runs SET revision=revision+1, updated_at=? WHERE run_id=?",
+                   (utc_iso(moment), run_id))
+        audit_id = append_audit(db, actor_id=actor, action="run.outcome_review", target_type="run",
+                                target_id=run_id, request_id=request_id, reason=reason,
+                                detail=fact, now=moment)
+        response = {"source": "ledger", "request_id": request_id, "audit_id": audit_id,
+                    "finding": finding, "turn_id": turn["turn_id"],
+                    "snapshot": lifecycle_snapshot(db, config, require_run(db, run_id), user)}
+        idempotency.remember(db, scope, request_id, digest, response)
+        return response
+
+    return writer.call(job)
+
+
 def _can_resume(db: sqlite3.Connection, run: RunRecord, user: Any,
                 config: PlatformConfig) -> tuple[bool, str]:
     if not rbac.can_execute_run(user, run.__dict__, config.security):
@@ -281,7 +379,11 @@ def _can_resume(db: sqlite3.Connection, run: RunRecord, user: Any,
     turn = latest_turn(db, run.run_id, run.segment)
     if turn is None:
         return False, "当前段没有中断记录"
-    if turn["status"] not in ("failed", "unknown", "review"):
+    if turn["status"] in ("unknown", "review"):
+        if _reviewed_no_effect(db, turn["turn_id"]):
+            return True, "人工复核已确认本轮无副作用，可以恢复到新段"
+        return False, _UNCONFIRMED_RESUME_REASON
+    if turn["status"] != "failed":
         return False, "当前段没有需要恢复的中断"
     return True, "上次轮次中断且无在途副作用，可恢复"
 
@@ -301,7 +403,8 @@ def lifecycle_snapshot(db: sqlite3.Connection, config: PlatformConfig,
         "run": run_summary(db, record),
         "can_close": can_close,
         "can_resume": can_resume,
-        "reason": resume_reason if can_resume else close_reason,
+        "reason": (resume_reason if can_resume or resume_reason == _UNCONFIRMED_RESUME_REASON
+                   else close_reason),
     }
 
 

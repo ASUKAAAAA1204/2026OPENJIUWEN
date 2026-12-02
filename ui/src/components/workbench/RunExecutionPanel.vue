@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { ExecutionError, parseExecutionState, streamRunExecution, type ExecutionEvent } from './execution'
+import OutcomeReview from './OutcomeReview.vue'
 const props = defineProps<{ runId: string; title: string; segment: number; state: string; locked?: boolean }>()
 const emit = defineEmits<{ busy: [value: boolean]; approval: [id: string | null] }>()
 const busy = ref(false), status = ref<'idle' | 'connecting' | 'streaming' | 'reconnecting' | 'completed' | 'failed' | 'unknown' | 'review'>('idle')
@@ -118,6 +119,7 @@ onScopeDispose(() => { revision++; controller?.abort(); emit('busy', false); emi
       </div>
       <button type="button" class="primary" @click="emit('approval', approvalId)">查看并处理此审批</button>
     </div>
+    <OutcomeReview v-if="status === 'review' || status === 'unknown'" :run-id="runId" :segment="segment" :locked="busy || locked" />
     <button v-if="canStart" class="primary" type="button" @click="execute()">启动 Agent 运行</button>
     <div v-if="output" class="execution-output"><h3>Agent 输出</h3><p class="muted">输出区可独立滚动；聚焦后使用方向键或 PageDown 阅读。</p><p v-if="outputTruncated" class="inspector-note" role="status">输出预览仅保留最近 50,000 个字符，较早内容已从本页预览移除；此预览不是完整账本或证据导出。</p><pre tabindex="0" role="region" aria-label="Agent 输出，可滚动阅读">{{ output }}</pre></div>
     <p v-if="eventsTruncated" class="inspector-note" role="status">本页仅展示最近 100 条运行事件；完整决策与证据请刷新运行账本核对。</p>

@@ -17,7 +17,8 @@ from ..config import FRAMEWORKS, PlatformConfig
 from ..ledger.canonical import utc_iso
 
 HEARTBEAT_UNHEALTHY_SECONDS = 15
-HEARTBEAT_LOST_SECONDS = 60
+# Leave time for the central recovery sweep and commit within 60 seconds.
+HEARTBEAT_LOST_SECONDS = 45
 OPENJIUWEN_LOCK = "0.1.20.post1"
 WORKER_ID_PREFIX = "W"
 _TOKEN_BYTES = 32

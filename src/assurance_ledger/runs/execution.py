@@ -89,6 +89,9 @@ def start_turn(writer, config: PlatformConfig, *, user: Any, run_id: str,
         active = active_turn(db, run_id, segment)
         if active is not None:
             raise ExecutionConflict("同一运行段已有活动 turn")
+        previous = lifecycle.latest_turn(db, run_id, segment)
+        if previous is not None and previous["status"] in ("unknown", "review"):
+            raise ExecutionConflict("上次执行结果待核对，不能发起新的执行")
         if not framework_available(db, config, run.framework):
             raise ExecutionUnavailable(f"框架 {run.framework} 当前不可用")
         turn_id = "TURN-" + secrets.token_hex(8).upper()
@@ -214,6 +217,23 @@ def recover_stale_turns(writer, journal, config: PlatformConfig, *,
         ).fetchall()
         recovered = []
         for turn in rows:
+            # An unclaimed turn has no worker heartbeat by design. Give it
+            # time to be picked up; if it expires, no worker could have executed it.
+            if turn["status"] == "starting" and turn["worker_id"] is None:
+                if datetime.fromisoformat(turn["created_at"]) > cutoff:
+                    continue
+                turns.append_turn_event(
+                    db, turn_id=turn["turn_id"],
+                    client_event_id=f"recovery:{turn['turn_id']}",
+                    event_type="turn_failed",
+                    payload={"turn_id": turn["turn_id"], "outcome": "known_failure",
+                             "message": "未在等待窗口内分配到 worker，任务未执行"},
+                    now=moment)
+                db.execute(
+                    "UPDATE runs SET revision=revision+1, updated_at=? WHERE run_id=?",
+                    (utc_iso(moment), turn["run_id"]))
+                recovered.append(turn["turn_id"])
+                continue
             last = turn["last_seen_at"]
             stale = last is None or datetime.fromisoformat(last) < cutoff
             if not stale:

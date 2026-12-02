@@ -22,6 +22,7 @@ COMMAND_CONTRACTS = {
     "execution.ts": "v27-execution-stream-frontend-contract.md",
     "lifecycle.ts": "v27-lifecycle-frontend-contract.md",
     "management.ts": "v27-management-frontend-contract.md",
+    "outcomeReview.ts": "v27-outcome-review-frontend-contract.md",
     "policies.ts": "v27-policy-activation-frontend-contract.md",
     "session.ts": "v27-session-frontend-contract.md",
     "LedgerExport.vue": "v27-export-frontend-contract.md",

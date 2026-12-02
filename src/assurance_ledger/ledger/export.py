@@ -40,7 +40,7 @@ def _rows(db: sqlite3.Connection, run_id: str) -> list[sqlite3.Row]:
     decision_ids = _decision_ids(db, run_id)
     clauses = [
         "(json_extract(body,'$.registry_event') IN "
-        "('RUN_CREATED','RUN_RESUMED','RUN_CLOSED') AND "
+        "('RUN_CREATED','RUN_RESUMED','RUN_CLOSED','TURN_OUTCOME_REVIEWED') AND "
         "json_extract(body,'$.run_id')=?)",
         "(json_extract(body,'$.run_id')=? AND "
         "json_extract(body,'$.record_kind')='debt_resolution')",
@@ -118,6 +118,15 @@ def build_run_export(db: sqlite3.Connection, run: Any) -> tuple[bytes, dict[str,
         "snapshot_count": len(snapshots),
     }
     lines = [header]
+    # Only finalized facts are portable; do not substitute a timestamp for an open run.
+    if run["state"] == "closed":
+        frozen = db.execute("SELECT facts FROM run_fact_snapshots WHERE run_id=?",
+                            (run["run_id"],)).fetchone()
+        if frozen is not None:
+            facts = json.loads(frozen["facts"])
+            lines.append({"record_type": "evaluation_input", "run_id": run["run_id"],
+                          "schema": "temisguard-run-facts-v1", "body": facts,
+                          "content_hash": digest_json(facts)})
     for ref in sorted(snapshots):
         lines.append({"record_type": "snapshot", "run_id": run["run_id"],
                       "ref": ref, "body": snapshots[ref]})

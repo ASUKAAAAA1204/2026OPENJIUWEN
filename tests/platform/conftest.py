@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -214,3 +215,24 @@ def platform(tmp_path: Path) -> Platform:
     app = create_app(config)
     with TestClient(app, client=("127.0.0.1", 50000)) as client:
         yield login_platform(client, app, config)
+
+
+@pytest.fixture
+def restartable_platform(tmp_path: Path):
+    config = make_config(tmp_path)
+
+    @contextmanager
+    def open_platform(*, initialize: bool):
+        app = create_app(config)
+        with TestClient(app, client=("127.0.0.1", 50000)) as client:
+            if initialize:
+                yield login_platform(client, app, config)
+            else:
+                csrf = client.get("/api/v27/session").json()["csrf_token"]
+                response = client.post("/api/v27/session/login",
+                                       json={"username": "admin", "password": "password123"},
+                                       headers={"X-CSRF-Token": csrf})
+                assert response.status_code == 200
+                yield client
+
+    return open_platform

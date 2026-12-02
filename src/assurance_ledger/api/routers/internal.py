@@ -151,14 +151,21 @@ async def wait_approval(request: Request, approval_id: str,
                         timeout: int = Query(default=25, ge=1, le=30),
                         worker=Depends(worker_auth)):
     state = platform_state(request)
-    deadline = datetime.now(timezone.utc) + timedelta(seconds=timeout)
-    while True:
+    def read_bound_approval():
         with read_connection(state.config.database) as db:
             row = approvals.get_approval(db, approval_id)
-        if row is None:
-            raise ApiError(404, "APPROVAL_NOT_FOUND", "审批不存在")
+            if row is None:
+                raise ApiError(404, "APPROVAL_NOT_FOUND", "审批不存在")
+            turn = turns.require_turn(db, row["turn_id"])
+            if turn["worker_id"] != worker["worker_id"]:
+                raise ApiError(403, "INTERNAL_UNAUTHORIZED", "审批不属于此 worker 的轮次")
+            return row, turn["status"]
+
+    deadline = datetime.now(timezone.utc) + timedelta(seconds=timeout)
+    while True:
+        row, turn_status = read_bound_approval()
         now = datetime.now(timezone.utc)
-        if row["status"] != "pending":
+        if row["status"] != "pending" or turn_status not in ("active", "awaiting_approval"):
             break
         if now >= datetime.fromisoformat(row["expires_at"]):
             await run_in_threadpool(
@@ -168,10 +175,8 @@ async def wait_approval(request: Request, approval_id: str,
         if now >= deadline:
             break
         await asyncio.sleep(0.25)
+    row, turn_status = read_bound_approval()
     with read_connection(state.config.database) as db:
-        row = approvals.get_approval(db, approval_id)
-        if row is None:
-            raise ApiError(404, "APPROVAL_NOT_FOUND", "审批不存在")
         item = approvals.approval_payload(db, row, user=worker)
     item["can_respond"] = False
     response = JSONResponse({
@@ -179,7 +184,7 @@ async def wait_approval(request: Request, approval_id: str,
         "decision_id": row["decision_id"],
         "args_digest": row["args_digest"],
         "status": "pending" if row["status"] == "pending" else item["status"],
-        "execute": row["status"] == "approved",
+        "execute": row["status"] == "approved" and turn_status in ("active", "awaiting_approval"),
         "expires_at": row["expires_at"],
         "timeout_policy": row["timeout_policy"],
     })

@@ -38,6 +38,15 @@ class LifecycleAction(StrictModel):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class OutcomeReview(LifecycleAction):
+    review_id: str = Field(min_length=1, max_length=160)
+    turn_id: str = Field(min_length=1, max_length=160)
+    finding: Literal["confirmed_no_effect", "effect_present"]
+    evidence_ref: str = Field(min_length=1, max_length=512)
+    confirmed_all_effects_checked: Literal[True]
+    confirmed_original_worker_stopped: Literal[True]
+
+
 class ExecuteRequest(StrictModel):
     request_id: str = Field(min_length=1, max_length=160)
     expected_segment: int = Field(ge=1)

@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       proxy: {
         '/api': {
-          target: env.TEMISGUARD_API_TARGET || 'http://127.0.0.1:8008',
+          target: env.TEMISGUARD_API_TARGET || 'http://127.0.0.1:8000',
           changeOrigin: true,
         },
       },
