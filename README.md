@@ -144,7 +144,7 @@ python scripts/run_platform.py --config configs/platform.toml --no-workers
 - 公共接口文档：[reference.md](docs/api/generated/reference.md)、[OpenAPI](docs/api/generated/openapi-v27.json)、[SSE Schema](docs/api/generated/events.schema.json)
 - 平台测试：`python -m pytest -q tests/platform`
 - 接口文档生成：`python scripts/export_openapi.py`
-- 三框架真实适配器尚未实现；`--no-workers` 只启动中央，worker 显式不可用时不注册虚假能力。
+- openJiuwen、LangGraph 和 OpenAI Agents SDK 已接入受控工具。要在网页上实际申请和审批一次文件写入，请按[发布说明工作台示例](examples/openjiuwen-release-note/README.md)启动 openJiuwen worker。[三框架验证记录](docs/handoff/B_DEMO_WORKERS.md)
 
 跑一次真实运行（调用 DeepSeek，温度 0，读取 `fixtures/source/` 的行情快照，产出编译判定、日报、claim 与用量）：
 
