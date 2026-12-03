@@ -166,12 +166,15 @@ def test_worker_child_run_rejects_closed_parent_and_wrong_class(platform):
     assert "不是 delegate" in wrong.json()["error"]["message"]
 
 
-def test_worker_child_run_requires_released_delegate_decision(platform):
+def _activate_delegate_gate(platform, gate: str, version: str) -> None:
     configuration = default_configuration()
     for rule in configuration["rules"]:
         if rule["decision_class"] == "delegate":
-            rule["gate"] = "DENY"
-    policy = PolicyTable(version="policy-deny-delegate", description="拒绝委派",
+            rule["gate"] = gate
+            if gate == "ASK":
+                rule["ask_timeout_seconds"] = 30
+                rule["ask_timeout_policy"] = "DENY"
+    policy = PolicyTable(version=version, description=f"委派 {gate}",
                          published_at="2026-12-03T00:00:00Z",
                          published_by="SYSTEM", eligible=True, reason="测试",
                          configuration=configuration)
@@ -182,7 +185,7 @@ def test_worker_child_run_requires_released_delegate_decision(platform):
          policy.published_at, policy.published_by, 1, policy.reason,
          json.dumps(policy.configuration, ensure_ascii=False, sort_keys=True))))
     catalog = platform.client.get("/api/v27/policies").json()
-    key = "activate-deny-delegate"
+    key = f"activate-{version}"
     activated = platform.client.post(
         "/api/v27/policies/activate",
         json={"request_id": key, "expected_revision": catalog["revision"],
@@ -193,6 +196,22 @@ def test_worker_child_run_requires_released_delegate_decision(platform):
         headers=platform.fresh_headers(key))
     assert activated.status_code == 200, activated.text
 
+
+def _answer(platform, approval_id: str, result: str, key: str) -> None:
+    items = platform.client.get("/api/v27/approvals").json()
+    item = next(entry for entry in items
+                if entry["approval_id"] == approval_id)
+    response = platform.client.post(
+        f"/api/v27/approvals/{approval_id}/respond",
+        json={"result": result, "note": "测试",
+              "approved_args_digest": item["args_digest"],
+              "expected_revision": item["revision"], "request_id": key},
+        headers=platform.fresh_headers(key))
+    assert response.status_code == 200, response.text
+
+
+def test_worker_child_run_requires_released_delegate_decision(platform):
+    _activate_delegate_gate(platform, "DENY", "policy-deny-delegate")
     run_id = platform.create_run("worker-denied")["snapshot"]["run"]["id"]
     turn_id, _ = platform.begin(run_id, "exec-worker-denied")
     intent = platform.intent(turn_id, "DEC-DENIED", "delegate",
@@ -201,6 +220,32 @@ def test_worker_child_run_requires_released_delegate_decision(platform):
     response = _child(platform, run_id, "DEC-DENIED")
     assert response.status_code == 422
     assert "未放行" in response.json()["error"]["message"]
+
+
+def test_worker_child_run_accepts_approved_ask_decision(platform):
+    _activate_delegate_gate(platform, "ASK", "policy-ask-delegate")
+
+    rejected_run = platform.create_run("worker-ask-reject")[
+        "snapshot"]["run"]["id"]
+    rejected_turn, _ = platform.begin(rejected_run, "exec-worker-ask-reject")
+    rejected = platform.intent(rejected_turn, "DEC-ASK-REJECT", "delegate",
+                               "delegate_task", {"task": "子任务"})
+    assert rejected["gate"] == "ASK"
+    assert _child(platform, rejected_run, "DEC-ASK-REJECT").status_code == 422
+    _answer(platform, rejected["approval_id"], "reject", "reject-ask")
+    rejected_after = _child(platform, rejected_run, "DEC-ASK-REJECT")
+    assert rejected_after.status_code == 422
+
+    approved_run = platform.create_run("worker-ask-approve")[
+        "snapshot"]["run"]["id"]
+    approved_turn, _ = platform.begin(approved_run, "exec-worker-ask-approve")
+    approved = platform.intent(approved_turn, "DEC-ASK-APPROVE", "delegate",
+                               "delegate_task", {"task": "子任务"})
+    assert approved["gate"] == "ASK"
+    _answer(platform, approved["approval_id"], "approve", "approve-ask")
+    created = _child(platform, approved_run, "DEC-ASK-APPROVE")
+    assert created.status_code == 200, created.text
+    assert created.json()["created"] is True
 
 
 def test_worker_child_run_depth_boundary(platform):

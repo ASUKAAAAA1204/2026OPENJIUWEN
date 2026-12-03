@@ -11,6 +11,8 @@
 - 数据库迁移 v4：新增 `delegations` 表与 `parent_decision_id` 索引。
 - 生产适配器注册 `delegate_task`：openJiuwen、LangGraph、OpenAI Agents SDK
   共用同一委派处理器，子运行身份由 worker 上下文绑定。
+- 委派放行判定采信 `ALLOW`、`REWRITE` 复判 `ALLOW` 与 `ASK` 批准；
+  `DENY`、`NONE` 拒绝
 - `run.delegate.create` 审计记录包含父运行、父决策与子运行。
 
 ## 2026-11-27 大快照落盘（backend 分支）

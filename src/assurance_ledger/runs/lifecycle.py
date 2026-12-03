@@ -467,14 +467,21 @@ def _decision_released(db: sqlite3.Connection, decision_id: str,
     gate = event.get("gate")
     if gate == "ALLOW":
         return True
-    if gate != "REWRITE":
-        return False
-    row = db.execute(
-        "SELECT body FROM events WHERE json_extract(body,'$.decision_id')=? "
-        "AND json_extract(body,'$.event.type')='REWRITE_VALIDATED' "
-        "ORDER BY seq DESC LIMIT 1", (decision_id,)).fetchone()
-    return (row is not None
-            and json.loads(row["body"])["event"].get("gate") == "ALLOW")
+    if gate == "REWRITE":
+        row = db.execute(
+            "SELECT body FROM events WHERE json_extract(body,'$.decision_id')=? "
+            "AND json_extract(body,'$.event.type')='REWRITE_VALIDATED' "
+            "ORDER BY seq DESC LIMIT 1", (decision_id,)).fetchone()
+        return (row is not None
+                and json.loads(row["body"])["event"].get("gate") == "ALLOW")
+    if gate == "ASK":
+        row = db.execute(
+            "SELECT body FROM events WHERE json_extract(body,'$.decision_id')=? "
+            "AND json_extract(body,'$.event.type')='ASK_ANSWERED' "
+            "ORDER BY seq DESC LIMIT 1", (decision_id,)).fetchone()
+        return (row is not None
+                and json.loads(row["body"])["event"].get("result") == "approve")
+    return False
 
 
 def create_child_run(writer, store, config: PlatformConfig, *, worker: Any,
