@@ -206,6 +206,11 @@ def _report(header, events, snapshots, *, source, checkpoint_verified=False, glo
     report["fact_origin"] = header["evaluation_context"]["origin"]
     marks = generate_marks(facts.decisions, facts.evidence, facts.observations, facts.extracted_claim_ids)
     report["run"] = compute_run(facts)
+    # RunFacts models completed runs. A live projection uses updated_at
+    # for computation, but that timestamp does not end the platform run.
+    if not report["finalized"]:
+        report["run"].update(status=report["run_state"], completed_at=None,
+                             valid_for_aggregation=False)
     report["marks"] = [mark.to_payload() for mark in marks.marks]
     report["debt"] = report["run"]["readings"]["uncertainty_debt"]
     if any(item.reproduced is not None for item in facts.replays):
