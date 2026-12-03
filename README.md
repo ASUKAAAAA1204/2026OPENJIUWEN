@@ -213,6 +213,7 @@ fixtures/       行情快照与真实运行产物
 ## 9. 文档入口
 
 - [PRD v2.7](docs/prd/PRD-v2.7.md) — 定位、目标、功能、契约、指标、验收
+- [架构说明](docs/架构.md) — 系统上下文、分层、运行时序、账本与部署
 - [PRD PDF](docs/prd/TemisGuard-PRD-v2.7.pdf)
 - [架构图](docs/design/temisguard-architecture-v3.svg)
 - [创意提交 PPT](docs/ppt/ThemisGuard_创意提交_v0.2.pptx)
