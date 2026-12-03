@@ -34,5 +34,5 @@
     }
   ],
   "pressFeedback": "none",
-  "notification": "status, readable, dismissible"
+  "notification": "status, readable, bound to API receipt"
 }
