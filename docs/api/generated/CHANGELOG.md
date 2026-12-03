@@ -13,6 +13,8 @@
   共用同一委派处理器，子运行身份由 worker 上下文绑定。
 - 委派放行判定采信 `ALLOW`、`REWRITE` 复判 `ALLOW` 与 `ASK` 批准；
   `DENY`、`NONE` 拒绝
+- 子运行默认继承父运行身份，允许 worker 覆盖工作区、框架与 Skill；
+  跨框架委派写入审计标记
 - `run.delegate.create` 审计记录包含父运行、父决策与子运行。
 
 ## 2026-11-27 大快照落盘（backend 分支）

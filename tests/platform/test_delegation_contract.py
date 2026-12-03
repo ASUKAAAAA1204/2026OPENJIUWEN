@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from assurance_ledger.ledger.writer import read_connection
 from assurance_ledger.policy.table import PolicyTable, default_configuration
 
 
@@ -83,12 +84,13 @@ def test_same_task_with_different_parent_conflicts(platform):
 
 def _child(platform, parent_run_id: str, decision_id: str, *,
            title: str = "子任务", key: str | None = None,
-           token: str | None = None):
+           token: str | None = None, extra: dict | None = None):
     key = key or f"delegate-{decision_id}"
+    body = {"request_id": key, "parent_run_id": parent_run_id,
+            "parent_decision_id": decision_id, "title": title}
+    body.update(extra or {})
     response = platform.client.post(
-        "/internal/v1/runs/child",
-        json={"request_id": key, "parent_run_id": parent_run_id,
-              "parent_decision_id": decision_id, "title": title},
+        "/internal/v1/runs/child", json=body,
         headers={"X-Worker-Token": token or platform.worker_token})
     return response
 
@@ -273,3 +275,28 @@ def test_worker_child_run_depth_boundary(platform):
     assert deep["gate"] == "DENY"
     rejected = _child(platform, deep_run, "DEC-DEPTH-DEEP")
     assert rejected.status_code == 422
+
+
+def test_worker_child_run_can_override_identity(platform):
+    run_id, turn_id, decision_id = _delegate_ready(platform, "worker-override")
+    overridden = _child(
+        platform, run_id, decision_id,
+        extra={"workspace_id": "workspace", "framework": "LangGraph",
+               "skill_id": "code-assistant", "skill_version": "1.0.0"})
+    assert overridden.status_code == 200, overridden.text
+    child_id = overridden.json()["child_run_id"]
+    snapshot = platform.client.get(
+        f"/api/v27/runs/{child_id}/lifecycle").json()
+    assert snapshot["run"]["framework"] == "LangGraph"
+    with read_connection(platform.config.database) as db:
+        row = db.execute(
+            "SELECT detail FROM audit_log WHERE action='run.delegate.create' "
+            "AND target_id=?", (child_id,)).fetchone()
+    assert json.loads(row["detail"])["cross_framework"] is True
+
+    bad_run, bad_turn, bad_decision = _delegate_ready(
+        platform, "worker-override-bad")
+    unauthorized = _child(platform, bad_run, bad_decision,
+                          extra={"workspace_id": "missing"})
+    assert unauthorized.status_code == 422
+    assert "未授权" in unauthorized.json()["error"]["message"]
