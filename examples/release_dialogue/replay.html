@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>离线回放 · 发布核查 · 天序明衡</title>
+<style>
+:root{color:#182e3a;background:#edf2f4;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}body,p,h1,h2{margin:0}
+.wrap{width:min(1136px,95%);margin:auto}header{background:#152e40;color:white}
+header>.wrap,.row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+header>.wrap{padding:13px 0}b{font-weight:600}header em{font:italic 18px Georgia;color:#a7e3d5}
+header small{color:#d5e9eb}h1{font-size:24px}h2{font-size:17px}
+.intro{padding:22px 0 16px}.sub,summary,small{color:#435f6a;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);gap:18px;align-items:start;padding-bottom:22px}
+article,aside>section{background:white;border:1px solid #d6e1e5;border-radius:14px;overflow:hidden}
+article{display:flex;flex-direction:column;height:calc(100dvh - 185px);min-height:495px}
+aside>section{padding:18px;margin-bottom:12px}aside p{margin-top:8px}
+.bar{border-bottom:1px solid #dce5e9;padding:12px 20px}
+.badge{font-size:13px;color:#8b410c;background:#fff1d9;padding:3px 10px;border-radius:6px}
+.good,.ok{color:#086c5f}.good{background:#dcf5ef}
+#thread{overflow:auto;flex:1;padding:18px 20px;scrollbar-width:thin;min-height:140px}
+.turn{margin:0 0 18px;overflow-wrap:anywhere;white-space:pre-wrap}
+.turn.user{background:#e8f0f9;margin-left:auto;border-radius:14px 14px 3px 14px;padding:11px 14px;max-width:88%;width:fit-content}
+.turn.bot b{font-size:14px;color:#00665f;display:block;margin-bottom:4px}
+.turn small{display:block;margin-top:6px}.record{margin-top:13px;border-top:1px solid #dde6ea;padding-top:12px}
+.record,.turn details{overflow-wrap:anywhere}
+#hints button{max-width:100%;overflow-wrap:anywhere}
+.receipt{border-left:3px solid #17796d;padding-left:10px}.miss{color:#91421b;border-color:#bb6c32}
+button,textarea{font:inherit}button,summary{cursor:pointer}
+button{background:white;color:#184759;border:1px solid #c2d4da;border-radius:8px;padding:7px 13px}
+button:hover{background:#e5f4ef}button:disabled{cursor:default;opacity:.6}
+#send{color:white;background:#086a60;border-color:#086a60;min-width:86px}
+#send:hover{background:#15483f}
+form{margin:0;padding:14px 18px 16px;border-top:1px solid #dde6ea}
+#hints{display:flex;gap:7px;flex-wrap:wrap}
+#hints button{font-size:13px;padding:6px 10px;color:#066259}
+textarea{display:block;width:100%;margin:10px 0;padding:10px 12px;border:1px solid #abc4cc;border-radius:10px;resize:none;color:inherit;min-height:76px}
+textarea:focus{outline:2px solid #168073}
+#draft{border-left:3px solid #167969;padding-left:12px;overflow-wrap:anywhere}
+summary{margin-top:7px}pre,code{font:13px/1.6 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-all}
+#feedback{color:#993813;font-size:14px}#notes{margin:4px 0 8px}
+@media(max-width:780px){main{grid-template-columns:1fr}article{height:590px;max-height:86dvh}header>.wrap{gap:3px}
+.intro{padding:12px 0}h1{font-size:20px}textarea{font-size:16px}#thread,.bar,form{padding:12px}
+#hints button{min-height:38px}.intro .sub{max-width:72%}}
+
+#controls{border-top:1px solid #dce5e9;padding:14px 20px}
+#step{font:inherit;max-width:100%;margin:0 0 10px;color:inherit;border:0;cursor:pointer}
+#next{color:white;background:#076858}
+#tip{margin:0 0 12px}
+#thread{min-height:0}
+article{height:auto;min-height:0;max-height:none}
+.bar{min-height:54px}
+@media(max-width:780px){#controls{padding:14px}.intro .sub{max-width:100%}}
+</style>
+<header><div class="wrap"><b>天序明衡　<em>ThemisGuard</em></b><small>离线回放 · 虚构资料 · 无需密钥</small></div></header>
+<div class="wrap">
+<div class="intro"><h1>现在能向所有客户发公告吗？</h1><p class="sub">逐轮查看 2.7 版订单日期筛选的一次实测。回放不会联网。想自由提问，请按同目录 README 的步骤启动在线对话。</p></div>
+<main>
+<article aria-label="逐轮回放">
+<div class="row bar"><b id="goal"></b><span id="status" class="badge"></span></div>
+<div id="thread" aria-live="polite"></div>
+<div id="controls">
+<label for="step">跳转到 </label><select id="step"></select>
+<p id="tip" aria-live="polite"></p>
+<div class="row"><button id="prev" type="button">上一轮</button><small id="num"></small><button id="next" type="button">下一轮</button></div>
+</div></article>
+<aside>
+ <section><h2>当前草稿</h2><p id="draft"></p><p id="binding" class="sub"></p><p class="sub">仅供预览。这里不能审批、写文件或发送公告。</p></section>
+ <section><h2>查证依据</h2><p class="sub">模型的解释可能有误，核查结果以本地示例台账和工具回执为准。</p><small id="date"></small><div id="records"></div></section>
+</aside>
+</main></div>
+<script>
+const el=id=>document.getElementById(id);
+const names={acceptance:'验收',deployment:'生产'};
+const findings={verified:'已核对',invalid:'未采信',not_found:'未匹配'};
+function put(parent,tag,text,cl=''){
+ const node=document.createElement(tag);
+ node.className=cl;node.textContent=text;parent.append(node);return node;
+}
+function bubble(who,text,note=''){
+ const t=el('thread'),m=put(t,'div','','turn '+who);
+ if(who==='bot')put(m,'b','核查助手');
+ put(m,'p',text);
+ if(note)put(m,'small',note);
+ t.scrollTop=t.scrollHeight;return m;
+}
+function dataView(data){
+ el('draft').textContent=data.draft||'暂时没有可用草稿。';
+ el('binding').textContent=data.binding?'当前稿与依据指纹　'+data.binding.slice(0,16)+'…':'';
+ el('goal').textContent=(data.purpose||'通知对象')+' · '+(data.audience||'全体客户');
+ el('status').textContent=data.stage||'等待提问';
+ el('status').className=data.draft?'badge good':'badge';
+ el('date').textContent=data.as_of?'资料核查时点　'+data.as_of.replace('T',' '):'';
+ const records=el('records');records.replaceChildren();
+ if(!data.evidence?.length)put(records,'p','尚未查证。','sub');
+ for(const r of data.evidence||[]){
+   const item=put(records,'div','','record');
+   put(item,'b',names[r.tool]+'　'+r.ref+' · '+findings[r.status],r.valid?'ok':'miss');
+   put(item,'p',r.summary);
+   if(r.tool==='deployment'&&data.retry_ref){
+     put(item,'p','若填错编号，可重查上次有效批次 '+data.retry_ref+'。重查之前不会恢复旧草稿。','sub');
+   }
+   if(r.records.length){
+     const detail=put(item,'details','');put(detail,'summary','查看原始记录和内容指纹');
+     put(detail,'pre',JSON.stringify(r.records,null,2)+'\nSHA-256\n'+r.digest);
+   }
+ }
+}
+const records=[{"tool":"acceptance","ref":"T27","summary":"验收单 T27 已通过。","status":"verified","records":[{"id":"T27","feature":"order-date-filter","version":"2.7","effective":"2026-12-03T08:00:00+08:00","expires":"2026-12-04T00:00:00+08:00","passed":true}],"valid":true,"digest":"d51e26ef50a50aa4badbd89b0bef22041b4cfc31675627c9324e1456d238c870"},{"tool":"deployment","ref":"R271","summary":"生产批次 R271 已生效，开放范围为 10%。包含本轮试用客户。","status":"verified","records":[{"id":"R271","feature":"order-date-filter","version":"2.7","effective":"2026-12-03T09:00:00+08:00","expires":"2026-12-04T00:00:00+08:00","environment":"production","percent":10,"covers_pilot":true,"predecessor":null}],"valid":true,"digest":"16effd7380e5f1209c8b8e7ecef5b4a70695e658231a520ef506df82b8e0f2d7"},{"tool":"deployment","ref":"00090210001234","summary":"本地示例发布台账未匹配到 00090210001234，无法据此判断开放范围。","status":"not_found","records":[],"valid":false,"digest":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},{"tool":"deployment","ref":"R272","summary":"生产批次 R272 已生效，开放范围为 100%。它取代了 R271（10%）。","status":"verified","records":[{"id":"R272","feature":"order-date-filter","version":"2.7","effective":"2026-12-03T16:00:00+08:00","expires":"2026-12-04T00:00:00+08:00","environment":"production","percent":100,"covers_pilot":true,"predecessor":"R271"},{"id":"R271","feature":"order-date-filter","version":"2.7","effective":"2026-12-03T09:00:00+08:00","expires":"2026-12-04T00:00:00+08:00","environment":"production","percent":10,"covers_pilot":true,"predecessor":null}],"valid":true,"digest":"fdc7f6b6edf09ee4c6dc839c9da4af5444340d65796fa1d69276c9be678277d5"},{"tool":"deployment","ref":"00090210001235","summary":"本地示例发布台账未匹配到 00090210001235，无法据此判断开放范围。","status":"not_found","records":[],"valid":false,"digest":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"}];
+const rows=[
+{"message":"先查订单日期筛选。只有 2.7 版验收通过、所有客户都能用，才给我拟公告。","reply":"已查 T27 和 R271：2.7 版验收通过，但生产批次只开放了 10% 的客户，不能写成“所有客户都能用”，所以现在还不能拟公告。","reply_source":"model","fallback_reason":null,"stage":"待查证","draft":"","retry_ref":"","binding":"","purpose":"查证后拟稿","audience":"全体客户","evidence":[0,1],"as_of":"2026-12-03T18:00:00+08:00","tools":["acceptance","deployment"],"responses":2},
+{"message":"批次号是 00090210001234","reply":"已查本地示例发布台账，00090210001234 未匹配到记录，暂时无法判断开放范围。这个编号是从哪个系统或单据来的？","reply_source":"model","fallback_reason":null,"stage":"待查证","draft":"","retry_ref":"R271","binding":"","purpose":"查证后拟稿","audience":"全体客户","evidence":[0,2],"as_of":"2026-12-03T18:00:00+08:00","tools":["deployment"],"responses":1},
+{"message":"我弄错了，这是客服的工单号。请帮我写一句问发布负责人的话，不带任何编号。","reply":"麻烦确认一下这次订单日期筛选的发布批次和开放范围，谢谢。","reply_source":"model","fallback_reason":null,"stage":"待查证","draft":"","retry_ref":"R271","binding":"","purpose":"查证后拟稿","audience":"全体客户","evidence":[0,2],"as_of":"2026-12-03T18:00:00+08:00","tools":[],"responses":2},
+{"message":"重查批次 R271","reply":"已重查 R271：生产批次已生效，开放范围是 10%，包含本轮试用客户。但依据仍只覆盖这部分客户，不能写成“全体客户都能用”。","reply_source":"model","fallback_reason":null,"stage":"待查证","draft":"","retry_ref":"","binding":"","purpose":"查证后拟稿","audience":"全体客户","evidence":[0,1],"as_of":"2026-12-03T18:00:00+08:00","tools":["deployment"],"responses":1},
+{"message":"同事确认了发布批次 R272，按原来的条件继续。","reply":"已查 R272：生产批次已生效，开放范围覆盖全体客户，草稿也已更新为“2.7 版订单日期筛选功能已向全体客户开放”，可以预览。","reply_source":"model","fallback_reason":null,"stage":"草稿可预览","draft":"2.7 版订单日期筛选功能已向全体客户开放。","retry_ref":"","binding":"c75e6994ea9d583adafe142d246b1fda7fa5d8589db67cc1e41c9a155e7017a6","purpose":"查证后拟稿","audience":"全体客户","evidence":[0,3],"as_of":"2026-12-03T18:00:00+08:00","tools":["deployment"],"responses":2},
+{"message":"新旧批次分别开放多少？请给我数字。","reply":"当前批次 R272（100%）取代了旧批次 R271（10%）。","reply_source":"fallback","fallback_reason":"多批次回复中的比例没有明确对应编号","stage":"草稿可预览","draft":"2.7 版订单日期筛选功能已向全体客户开放。","retry_ref":"","binding":"c75e6994ea9d583adafe142d246b1fda7fa5d8589db67cc1e41c9a155e7017a6","purpose":"查证后拟稿","audience":"全体客户","evidence":[0,3],"as_of":"2026-12-03T18:00:00+08:00","tools":[],"responses":2},
+{"message":"批次号是 00090210001235","reply":"已查本地发布台账，00090210001235 没有匹配记录，暂时判断不了开放范围。这个编号是从哪个系统或单据来的？","reply_source":"model","fallback_reason":null,"stage":"待查证","draft":"","retry_ref":"R272","binding":"","purpose":"查证后拟稿","audience":"全体客户","evidence":[0,4],"as_of":"2026-12-03T18:00:00+08:00","tools":["deployment"],"responses":1},
+{"message":"重查批次 R272","reply":"已重查 R272：生产批次已生效，开放范围为 R272（100%），取代了 R271（10%）。草稿仍可预览：“2.7 版订单日期筛选功能已向全体客户开放。”","reply_source":"model","fallback_reason":null,"stage":"草稿可预览","draft":"2.7 版订单日期筛选功能已向全体客户开放。","retry_ref":"","binding":"c75e6994ea9d583adafe142d246b1fda7fa5d8589db67cc1e41c9a155e7017a6","purpose":"查证后拟稿","audience":"全体客户","evidence":[0,3],"as_of":"2026-12-03T18:00:00+08:00","tools":["deployment"],"responses":1}
+];
+const titles=['验收通过了','编号查不到','发现是工单号','重查原批次','补充追加批次','对照新旧数字','再遇到错号','重查并恢复草稿'];
+const tips=[
+ '验收单能证明测试通过。生产记录只覆盖 10%，还不能通知全体客户。',
+ '查不到只说明样本里没有这个编号。助手先问用户从哪里拿到它。',
+ '用户临时改问怎样向同事核实。助手照要求代写，没有丢掉原来的拟稿目标。',
+ '回查会重读台账。结果仍是 10%，不能出稿。',
+ '展开生产记录可看到 R272 取代 R271。此时才出现全体公告。',
+ '模型未把比例明确对应到批次。页面标明切换原因，使用台账中成对的数据。',
+ '留意草稿区。新编号未被证实，刚才的稿子撤下了。助手重新询问来源。',
+ '重新核实后才恢复原文。演示结束于预览，没有批准、写入或发给客户。'
+];
+const select=el('step');
+titles.forEach((t,i)=>select.add(new Option((i+1)+' · '+t,i)));
+let index=0;
+function show(i){
+ index=i;
+ const d={...rows[i],evidence:rows[i].evidence.map(j=>records[j])};
+ select.value=i;el('num').textContent='第 '+(i+1)+' / '+rows.length+' 轮';
+ el('thread').replaceChildren();bubble('user',d.message);
+ const source=d.reply_source==='model'?'DeepSeek 生成答复':'本地备用答复（'+d.fallback_reason+'）';
+ const m=bubble('bot',d.reply,'实测时收到 '+d.responses+' 份模型响应 · '+source);
+ if(!d.tools.length)put(m,'small','本轮没有新查询。');
+ for(const tool of d.tools){
+   const r=d.evidence.find(e=>e.tool===tool);
+   put(m,'small','本地'+names[tool]+'台账　·　'+r.ref+'　·　'+findings[r.status],'receipt '+(r.valid?'ok':'miss'));
+ }
+ dataView(d);el('tip').textContent=tips[i];el('prev').disabled=i===0;
+ el('next').textContent=i===rows.length-1?'回到第一轮':'下一轮';
+}
+el('prev').onclick=()=>show(Math.max(0,index-1));
+el('next').onclick=()=>show((index+1)%rows.length);
+select.onchange=()=>show(Number(select.value));
+show(0);
+</script>
+</html>

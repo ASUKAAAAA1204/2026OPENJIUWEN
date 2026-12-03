@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>发布核查 · 天序明衡</title>
+<style>
+:root{color:#182e3a;background:#edf2f4;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}body,p,h1,h2{margin:0}
+.wrap{width:min(1136px,95%);margin:auto}header{background:#152e40;color:white}
+header>.wrap,.row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+header>.wrap{padding:13px 0}b{font-weight:600}header em{font:italic 18px Georgia;color:#a7e3d5}
+header small{color:#d5e9eb}h1{font-size:24px}h2{font-size:17px}
+.intro{padding:22px 0 16px}.sub,summary,small{color:#435f6a;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);gap:18px;align-items:start;padding-bottom:22px}
+article,aside>section{background:white;border:1px solid #d6e1e5;border-radius:14px;overflow:hidden}
+article{display:flex;flex-direction:column;height:calc(100dvh - 185px);min-height:495px}
+aside>section{padding:18px;margin-bottom:12px}aside p{margin-top:8px}
+.bar{border-bottom:1px solid #dce5e9;padding:12px 20px}
+.badge{font-size:13px;color:#8b410c;background:#fff1d9;padding:3px 10px;border-radius:6px}
+.good,.ok{color:#086c5f}.good{background:#dcf5ef}
+#thread{overflow:auto;flex:1;padding:18px 20px;scrollbar-width:thin;min-height:140px}
+.turn{margin:0 0 18px;overflow-wrap:anywhere;white-space:pre-wrap}
+.turn.user{background:#e8f0f9;margin-left:auto;border-radius:14px 14px 3px 14px;padding:11px 14px;max-width:88%;width:fit-content}
+.turn.bot b{font-size:14px;color:#00665f;display:block;margin-bottom:4px}
+.turn small{display:block;margin-top:6px}.record{margin-top:13px;border-top:1px solid #dde6ea;padding-top:12px}
+.record,.turn details{overflow-wrap:anywhere}
+#hints button{max-width:100%;overflow-wrap:anywhere}
+.receipt{border-left:3px solid #17796d;padding-left:10px}.miss{color:#91421b;border-color:#bb6c32}
+button,textarea{font:inherit}button,summary{cursor:pointer}
+button{background:white;color:#184759;border:1px solid #c2d4da;border-radius:8px;padding:7px 13px}
+button:hover{background:#e5f4ef}button:disabled{cursor:default;opacity:.6}
+#send{color:white;background:#086a60;border-color:#086a60;min-width:86px}
+#send:hover{background:#15483f}
+form{margin:0;padding:14px 18px 16px;border-top:1px solid #dde6ea}
+#hints{display:flex;gap:7px;flex-wrap:wrap}
+#hints button{font-size:13px;padding:6px 10px;color:#066259}
+textarea{display:block;width:100%;margin:10px 0;padding:10px 12px;border:1px solid #abc4cc;border-radius:10px;resize:none;color:inherit;min-height:76px}
+textarea:focus{outline:2px solid #168073}
+#draft{border-left:3px solid #167969;padding-left:12px;overflow-wrap:anywhere}
+summary{margin-top:7px}pre,code{font:13px/1.6 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-all}
+#feedback{color:#993813;font-size:14px}#notes{margin:4px 0 8px}
+@media(max-width:780px){main{grid-template-columns:1fr}article{height:590px;max-height:86dvh}header>.wrap{gap:3px}
+.intro{padding:12px 0}h1{font-size:20px}textarea{font-size:16px}#thread,.bar,form{padding:12px}
+#hints button{min-height:38px}.intro .sub{max-width:72%}}
+</style>
+<header><div class="wrap"><b>天序明衡　<em>ThemisGuard</em></b><small id="model">本地试用</small></div></header>
+<div class="wrap">
+<div class="row intro"><div><h1>发布核查助手</h1><span class="sub">订单日期筛选　/　2.7 版　/　虚构业务资料</span></div><button id="new">新对话</button></div>
+<main>
+<article aria-label="发布核查对话">
+ <div class="row bar"><span id="goal">通知对象 · 全体客户</span><span id="status" class="badge">等待提问</span></div>
+ <div id="thread" role="log" aria-live="polite"></div>
+ <form id="form">
+  <div id="hints"></div>
+  <textarea id="message" rows="2" maxlength="500" aria-label="对话内容" placeholder="说说想查什么，也可以反问、补充编号或改需求"></textarea>
+  <div id="feedback" role="status"></div>
+  <div class="row"><small>输入、近期对话和样本依据会发给 DeepSeek，每轮最多 2 次，按量计费。请勿输入敏感信息。</small><button id="send" disabled>发送</button></div>
+ </form>
+</article>
+<aside>
+ <section><h2>当前草稿</h2><p id="draft"></p><p id="binding" class="sub"></p><p class="sub">仅供预览。这里不能审批、写文件或发送公告。</p></section>
+ <section><h2>查证依据</h2><p class="sub">模型的解释可能有误，核查结果以本地示例台账和工具回执为准。</p><small id="date"></small><div id="records"></div></section>
+ <section><details><summary>可试的发布批次</summary>
+ <p>R271 为生产日报。R272 是追加批次，R261 属于旧版，R273 缺少取代关系。可用 R999 测试记录不存在。</p>
+ <p class="sub">这里只能查样本里的验收和生产记录。刷新页面会开始新的对话。</p></details></section>
+</aside>
+</main></div>
+<script>
+const el=id=>document.getElementById(id);
+const names={acceptance:'验收',deployment:'生产'};
+const findings={verified:'已核对',invalid:'未采信',not_found:'未匹配'};
+let token='',rev=0,cancelled=false,busy=false;
+function put(parent,tag,text,cl=''){
+ const node=document.createElement(tag);
+ node.className=cl;node.textContent=text;parent.append(node);return node;
+}
+function lock(v){
+ busy=v;
+ for(const b of document.querySelectorAll('button'))b.disabled=v;
+ el('message').disabled=el('send').disabled=v||!token||cancelled;
+}
+function bubble(who,text,note=''){
+ const t=el('thread'),m=put(t,'div','','turn '+who);
+ if(who==='bot')put(m,'b','核查助手');
+ put(m,'p',text);
+ if(note)put(m,'small',note);
+ t.scrollTop=t.scrollHeight;return m;
+}
+async function post(path,body){
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Dialogue':'1'},
+  body:JSON.stringify(body),signal:AbortSignal.timeout(55000)});
+ const data=await response.json();
+ if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'输入格式不正确。');
+ return data;
+}
+function dataView(data){
+ el('draft').textContent=data.draft||'暂时没有可用草稿。';
+ el('binding').textContent=data.binding?'当前稿与依据指纹　'+data.binding.slice(0,16)+'…':'';
+ el('goal').textContent=(data.purpose||'通知对象')+' · '+(data.audience||'全体客户');
+ el('status').textContent=data.stage||'等待提问';
+ el('status').className=data.draft?'badge good':'badge';
+ el('date').textContent=data.as_of?'资料核查时点　'+data.as_of.replace('T',' '):'';
+ const records=el('records');records.replaceChildren();
+ if(!data.evidence?.length)put(records,'p','尚未查证。','sub');
+ for(const r of data.evidence||[]){
+   const item=put(records,'div','','record');
+   put(item,'b',names[r.tool]+'　'+r.ref+' · '+findings[r.status],r.valid?'ok':'miss');
+   put(item,'p',r.summary);
+   if(r.tool==='deployment'&&data.retry_ref){
+     put(item,'p','若填错编号，可重查上次有效批次 '+data.retry_ref+'。重查之前不会恢复旧草稿。','sub');
+   }
+   if(r.records.length){
+     const detail=put(item,'details','');put(detail,'summary','查看原始记录和内容指纹');
+     put(detail,'pre',JSON.stringify(r.records,null,2)+'\nSHA-256\n'+r.digest);
+   }
+ }
+ const hints=el('hints');hints.replaceChildren();
+ for (const q of data.options||[]){
+  const b=put(hints,'button',q);b.type='button';b.onclick=()=>submit(q);
+ }
+}
+async function fresh(){
+ if(busy)return;
+ lock(true);
+ try{
+  const data=await post('/new',{});
+  token=data.session;rev=0;cancelled=false;
+  el('thread').replaceChildren();el('feedback').textContent='';
+  el('model').textContent='openJiuwen '+data.sdk+'　·　'+data.model;
+  bubble('bot','我可以查验收和生产开放范围，帮你判断公告该怎么写。你可以直接发送下方示例，也可以自己提问。');
+  el('message').value=data.starter;dataView({});
+ }catch(e){el('feedback').textContent='无法开始对话。请确认本机服务已启动，再点“新对话”。'}
+ finally{lock(false)}
+}
+async function submit(value){
+ const message=value.trim();if(busy||cancelled||!message)return;
+ lock(true);el('feedback').textContent='';el('message').value='';
+ const user=bubble('user',message),pending=bubble('bot','正在理解这条回复并核对依据…');
+ el('draft').textContent='本轮核查中…'; el('binding').textContent='';
+ el('status').textContent='正在处理';el('status').className='badge';
+ try{
+  const d=await post('/turn',{session:token,revision:rev,message});pending.remove();
+  rev=d.revision;cancelled=d.stage==='已取消';dataView(d);
+  const source={model:'DeepSeek 生成答复',fallback:'本地备用答复',local:'本地确认'}[d.reply_source];
+  const m=bubble('bot',d.reply,'第 '+rev+' 轮　·　'+source+(d.fallback_reason?'（'+d.fallback_reason+'）':''));
+  if(!d.tools.length)put(m,'small','本轮没有新查询。');
+  for(const tool of d.tools){
+    const r=d.evidence.find(e=>e.tool===tool);
+    put(m,'small','本地'+names[tool]+'台账　·　'+r.ref+'　·　'+findings[r.status],'receipt '+(r.valid?'ok':'miss'));
+  }
+  if(d.calls.length){
+    const details=put(m,'details','');put(details,'summary','查看模型调用记录（'+d.calls.length+'）');
+    for(const c of d.calls){
+      put(details,'small',(c.phase==='plan'?'理解意图':'生成答复')+'　'+c.model+
+        (c.total_tokens==null?'':'　'+c.total_tokens+' tokens'));
+      put(details,'code','响应编号　'+c.id);
+    }
+  }
+  el('thread').scrollTop=el('thread').scrollHeight;
+ }catch(e){
+  pending.remove();user.remove();el('message').value=message;
+  el('status').textContent='本轮未确认';el('draft').textContent='请先重试本轮消息。';
+  el('feedback').textContent=e.name==='Error'?e.message:'连接中断，请再次发送原消息。';
+ }finally{lock(false)}
+}
+el('new').onclick=fresh;
+el('form').onsubmit=e=>{e.preventDefault();submit(el('message').value)};
+el('message').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();submit(e.target.value)}};
+fresh();
+</script>
+</html>

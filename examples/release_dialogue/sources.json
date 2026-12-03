@@ -1,0 +1,58 @@
+{
+  "as_of": "2026-12-03T18:00:00+08:00",
+  "acceptance": {
+    "feature": "order-date-filter",
+    "version": "2.7",
+    "effective": "2026-12-03T08:00:00+08:00",
+    "expires": "2026-12-04T00:00:00+08:00",
+    "id": "T27",
+    "passed": true
+  },
+  "daily": "R271",
+  "batches": [
+    {
+      "feature": "order-date-filter",
+      "version": "2.7",
+      "effective": "2026-12-03T09:00:00+08:00",
+      "expires": "2026-12-04T00:00:00+08:00",
+      "id": "R271",
+      "environment": "production",
+      "percent": 10,
+      "covers_pilot": true,
+      "predecessor": null
+    },
+    {
+      "feature": "order-date-filter",
+      "version": "2.7",
+      "effective": "2026-12-03T16:00:00+08:00",
+      "expires": "2026-12-04T00:00:00+08:00",
+      "id": "R272",
+      "environment": "production",
+      "percent": 100,
+      "covers_pilot": true,
+      "predecessor": "R271"
+    },
+    {
+      "feature": "order-date-filter",
+      "version": "2.6",
+      "effective": "2026-12-03T15:00:00+08:00",
+      "expires": "2026-12-04T00:00:00+08:00",
+      "id": "R261",
+      "environment": "production",
+      "percent": 100,
+      "covers_pilot": true,
+      "predecessor": "R271"
+    },
+    {
+      "feature": "order-date-filter",
+      "version": "2.7",
+      "effective": "2026-12-03T16:00:00+08:00",
+      "expires": "2026-12-04T00:00:00+08:00",
+      "id": "R273",
+      "environment": "production",
+      "percent": 100,
+      "covers_pilot": true,
+      "predecessor": null
+    }
+  ]
+}
