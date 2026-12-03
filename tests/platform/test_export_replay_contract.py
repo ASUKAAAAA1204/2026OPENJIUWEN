@@ -95,3 +95,50 @@ def test_export_is_self_contained_and_idempotent(platform):
     assert repeat.status_code == 200
     assert repeat.content == response.content
     assert repeat.headers["x-export-audit-id"] == response.headers["x-export-audit-id"]
+
+
+def test_download_verifies_offline_and_rejects_truncation(platform, tmp_path):
+    import pytest
+    from assurance_ledger.ledger.run_export_verify import (
+        RunExportVerificationError, verify_run_export,
+    )
+
+    run_id, _ = _closed_run(platform)
+    key = "export-offline-1"
+    response = platform.client.post(
+        f"/api/v27/runs/{run_id}/export",
+        json={"request_id": key, "format": "jsonl"},
+        headers=platform.fresh_headers(key))
+    assert response.status_code == 200
+    receipt = response.headers["x-content-sha256"]
+    artifact = tmp_path / "downloaded.jsonl"
+    artifact.write_bytes(response.content)
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from assurance_ledger.ledger.run_export_verify import sign_run_export_receipt, verify_signed_run_export
+
+    keypair = Ed25519PrivateKey.generate()
+    signed = sign_run_export_receipt(artifact, expected_sha256=receipt, private_key=keypair)
+    result = verify_signed_run_export(artifact, signed, keypair.public_key())
+    assert result["receipt_signature_verified"] is True
+    from assurance_ledger.ledger.writer import read_connection
+
+    assert result["readings_status"] == "recomputed_from_frozen_facts"
+    with read_connection(platform.config.database) as db:
+        snapshot = db.execute("SELECT payload FROM reading_snapshots WHERE run_id=?",
+                              (run_id,)).fetchone()
+    assert result["readings"] == json.loads(snapshot["payload"])
+    assert len(result["readings"]["readings"]) == 8
+
+    with pytest.raises(RunExportVerificationError, match="signature invalid"):
+        verify_signed_run_export(artifact, signed, Ed25519PrivateKey.generate().public_key())
+    assert result["run_id"] == run_id and result["events"] > 0
+    artifact.write_bytes(b"".join(response.content.splitlines(keepends=True)[:-1]))
+    with pytest.raises(RunExportVerificationError, match="digest mismatch"):
+        verify_run_export(artifact, expected_sha256=receipt)
+
+    with pytest.raises(RunExportVerificationError, match="digest mismatch"):
+        verify_signed_run_export(artifact, signed, keypair.public_key())
+
+    # A locally recomputed receipt cannot hide a missing line from the header count.
+    with pytest.raises(RunExportVerificationError, match="counts"):
+        verify_run_export(artifact, expected_sha256=hashlib.sha256(artifact.read_bytes()).hexdigest())

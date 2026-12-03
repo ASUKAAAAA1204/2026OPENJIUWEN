@@ -181,6 +181,9 @@ def verify_export_file(jsonl_path: str | Path, manifest: dict[str, Any],
             if recomputed != line.get("content_hash"):
                 raise ExportCheckpointError("事件内容哈希不一致")
             events += 1
+        elif kind == "evaluation_input":
+            if digest_json(line.get("body")) != line.get("content_hash"):
+                raise ExportCheckpointError("评测输入内容指纹不一致")
         elif kind != "run":
             raise ExportCheckpointError("导出含未知记录类型")
     if events != payload["event_count"]:

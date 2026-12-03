@@ -418,6 +418,94 @@
         }
       }
     },
+    "/api/v27/runs/{run_id}/outcome-review": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Read Outcome Review",
+        "operationId": "read_outcome_review_api_v27_runs__run_id__outcome_review_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Submit Outcome Review",
+        "operationId": "submit_outcome_review_api_v27_runs__run_id__outcome_review_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutcomeReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v27/runs/{run_id}/audit": {
       "get": {
         "tags": [
@@ -2016,6 +2104,94 @@
           "evaluation_revision"
         ],
         "title": "ManagementTarget"
+      },
+      "OutcomeReview": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Request Id"
+          },
+          "expected_revision": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Expected Revision"
+          },
+          "expected_segment": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Segment"
+          },
+          "expected_state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "degraded"
+            ],
+            "title": "Expected State"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "review_id": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Review Id"
+          },
+          "turn_id": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Turn Id"
+          },
+          "finding": {
+            "type": "string",
+            "enum": [
+              "confirmed_no_effect",
+              "effect_present"
+            ],
+            "title": "Finding"
+          },
+          "evidence_ref": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Evidence Ref"
+          },
+          "confirmed_all_effects_checked": {
+            "type": "boolean",
+            "const": true,
+            "title": "Confirmed All Effects Checked"
+          },
+          "confirmed_original_worker_stopped": {
+            "type": "boolean",
+            "const": true,
+            "title": "Confirmed Original Worker Stopped"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "expected_revision",
+          "expected_segment",
+          "expected_state",
+          "reason",
+          "review_id",
+          "turn_id",
+          "finding",
+          "evidence_ref",
+          "confirmed_all_effects_checked",
+          "confirmed_original_worker_stopped"
+        ],
+        "title": "OutcomeReview"
       },
       "PolicyActivateRequest": {
         "properties": {

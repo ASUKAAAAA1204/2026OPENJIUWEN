@@ -216,3 +216,90 @@ def test_execute_returns_503_when_worker_unavailable(platform):
         headers=platform.fresh_headers("exec-worker"))
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "WORKER_UNAVAILABLE"
+
+
+def test_worker_loss_budget_leaves_time_for_recovery_commit():
+    from assurance_ledger.workers.registry import HEARTBEAT_LOST_SECONDS
+
+    # 恢复扫描 5 秒一次，55 秒判丢心跳，最坏标记时间落在 60 秒内。
+    assert HEARTBEAT_LOST_SECONDS + 5 <= 60
+
+
+def test_recovery_distinguishes_unclaimed_timeout_from_worker_loss(platform):
+    from datetime import datetime, timedelta
+
+    from assurance_ledger.ledger.writer import read_connection
+    from assurance_ledger.runs import execution, turns
+    from assurance_ledger.workers.registry import HEARTBEAT_LOST_SECONDS
+
+    state = platform.state
+    run_id = platform.create_run("recovery-queue")["snapshot"]["run"]["id"]
+    turn_id = platform.start_turn(run_id, "recovery-queue-start")["turn"]["turn_id"]
+    def sweep(at):
+        return execution.recover_stale_turns(
+            state.writer, state.journal, state.config, now=at)
+
+    with read_connection(state.config.database) as db:
+        created = datetime.fromisoformat(turns.require_turn(db, turn_id)["created_at"])
+    assert sweep(created + timedelta(seconds=1)) == []
+    expired = created + timedelta(seconds=HEARTBEAT_LOST_SECONDS)
+    assert sweep(expired) == [turn_id]
+    assert sweep(expired + timedelta(seconds=1)) == []
+    with read_connection(state.config.database) as db:
+        events = turns.read_turn_events(db, turn_id)
+        assert [item["outcome"] for item in events] == ["known_failure"]
+        assert turns.require_turn(db, turn_id)["status"] == "failed"
+        assert db.execute("SELECT COUNT(*) FROM review_queue WHERE run_id=?", (run_id,)).fetchone()[0] == 0
+
+    claimed_run = platform.create_run("recovery-claimed")["snapshot"]["run"]["id"]
+    platform.start_turn(claimed_run, "recovery-claimed-start")
+    claim = platform.claim()
+    claimed_id = claim["turn_id"]
+    with read_connection(state.config.database) as db:
+        last_seen = datetime.fromisoformat(
+            db.execute("SELECT last_seen_at FROM workers WHERE worker_id=?",
+                       (platform.worker_id,)).fetchone()[0])
+    assert sweep(last_seen + timedelta(seconds=HEARTBEAT_LOST_SECONDS + 1)) == [claimed_id]
+    with read_connection(state.config.database) as db:
+        assert turns.read_turn_events(db, claimed_id)[-1]["outcome"] == "unknown"
+        assert db.execute("SELECT COUNT(*) FROM review_queue WHERE run_id=?", (claimed_run,)).fetchone()[0] == 1
+
+
+def test_unknown_worker_outcome_blocks_resume_and_redelivery(platform):
+    from datetime import datetime, timedelta
+    from assurance_ledger.ledger.writer import read_connection
+    from assurance_ledger.runs import execution
+    from assurance_ledger.workers.registry import HEARTBEAT_LOST_SECONDS
+
+    run_id = platform.create_run("recovery-unknown")["snapshot"]["run"]["id"]
+    turn_id, _ = platform.begin(run_id, "recovery-original")
+    intent = platform.intent(turn_id, "DEC-RECOVERY", "file_write", "write_file",
+                             {"path": "proof.txt", "content": "local fixture"})
+    assert intent["gate"] == "ASK"
+    state = platform.state
+    with read_connection(state.config.database) as db:
+        last = datetime.fromisoformat(db.execute(
+            "SELECT last_seen_at FROM workers WHERE worker_id=?",
+            (platform.worker_id,)).fetchone()[0])
+    assert execution.recover_stale_turns(
+        state.writer, state.journal, state.config,
+        now=last + timedelta(seconds=HEARTBEAT_LOST_SECONDS + 1)) == [turn_id]
+
+    snapshot = platform.client.get(f"/api/v27/runs/{run_id}/lifecycle").json()
+    assert snapshot["can_resume"] is False
+    assert "待核对" in snapshot["reason"]
+    key = "resume-unknown"
+    response = platform.client.post(
+        f"/api/v27/runs/{run_id}/resume",
+        headers=platform.fresh_headers(key),
+        json={"request_id": key, "expected_revision": snapshot["revision"],
+              "expected_segment": 1, "expected_state": "open", "reason": "retry"})
+    assert response.status_code == 422
+    assert "待核对" in response.text
+    import pytest
+
+    with pytest.raises(execution.ExecutionConflict, match="待核对"):
+        platform.start_turn(run_id, "recovery-new-request")
+    with read_connection(state.config.database) as db:
+        assert db.execute("SELECT segment FROM runs WHERE run_id=?", (run_id,)).fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM turns WHERE run_id=?", (run_id,)).fetchone()[0] == 1

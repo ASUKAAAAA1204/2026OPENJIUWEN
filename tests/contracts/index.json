@@ -11,6 +11,7 @@
     "v27-export-frontend-contract.md": ["tests/platform/test_export_replay_contract.py"],
     "v27-lifecycle-frontend-contract.md": ["tests/platform/test_runs_contract.py", "tests/platform/test_recovery_contract.py"],
     "v27-management-frontend-contract.md": ["tests/platform/test_management_debt_contract.py"],
+    "v27-outcome-review-frontend-contract.md": ["tests/platform/test_outcome_review.py"],
     "v27-policy-activation-frontend-contract.md": ["tests/platform/test_gate_policy_contract.py"],
     "v27-replay-frontend-contract.md": ["tests/platform/test_export_replay_contract.py"],
     "v27-runs-frontend-contract.md": ["tests/platform/test_runs_contract.py"],

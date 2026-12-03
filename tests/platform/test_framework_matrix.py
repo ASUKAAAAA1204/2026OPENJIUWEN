@@ -218,17 +218,16 @@ def test_crash_recovery_resume_and_delegation(platform):
         "GATE_DECIDED", "ASK_REQUESTED", "UNKNOWN_OUTCOME"]
     snapshot = platform.client.get(
         f"/api/v27/runs/{run_id}/lifecycle").json()
-    assert snapshot["can_resume"] is True
+    # UNKNOWN_OUTCOME 必须先经人工复核确认无副作用，不能直接恢复
+    assert snapshot["can_resume"] is False
     key = "resume-matrix"
-    resumed = platform.client.post(
+    blocked = platform.client.post(
         f"/api/v27/runs/{run_id}/resume",
         json={"request_id": key, "expected_revision": snapshot["revision"],
               "expected_segment": 1, "expected_state": snapshot["run"]["state"],
               "reason": "崩溃恢复"},
         headers=platform.fresh_headers(key))
-    assert resumed.status_code == 200, resumed.text
-    assert resumed.json()["snapshot"]["run"]["id"] == run_id
-    assert resumed.json()["snapshot"]["run"]["segment"] == 2
+    assert blocked.status_code == 422, blocked.text
 
     parent = platform.create_run("matrix-parent")[
         "snapshot"]["run"]["id"]
