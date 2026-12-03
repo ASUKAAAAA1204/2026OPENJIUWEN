@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import sys
+from zipfile import ZipFile
 
 import pytest
 
@@ -67,6 +68,7 @@ def test_api_database_and_export_readings_agree_with_rule_only_replay(platform, 
                                            snapshots_root=platform.config.storage.snapshots)
     export_report = evaluate_platform_export(_save(tmp_path, data))
     assert db_report["mapping_complete"] is True
+    assert sample["status"] == "closed" and sample["valid_for_aggregation"]
     assert db_report["run"] == sample == export_report["run"]
     assert db_report["marks"] == export_report["marks"]
     assert db_report["debt"] == export_report["debt"]
@@ -76,6 +78,52 @@ def test_api_database_and_export_readings_agree_with_rule_only_replay(platform, 
     assert db_report["ledger_verification"]["global_chain"]["status"] == "verified"
     assert export_report["ledger_verification"]["global_chain"] is None
     assert export_report["ledger_verification"]["checkpoint_verified"] is False
+
+
+@pytest.mark.parametrize("state", ["open", "degraded"])
+def test_finishing_a_turn_does_not_close_the_database_run(platform, state):
+    run_id = platform.create_run("unfinished")["snapshot"]["run"]["id"]
+    turn, _ = platform.begin(run_id, "exec-unfinished")
+    intent = platform.intent(turn, "DEC-live", "human_ack", "ask_human", {"question": "ok?"})
+    platform.result("DEC-live", intent["attempt_id"])
+    platform.finish(turn)
+    if state == "degraded":
+        # Simulate a recovery failure after the turn has finished.
+        from contextlib import closing
+        with closing(sqlite3.connect(platform.config.database)) as db, db:
+            db.execute("UPDATE runs SET state='degraded' WHERE run_id=?", (run_id,))
+    report = evaluate_platform_database(platform.config.database, run_id=run_id,
+                                        snapshots_root=platform.config.storage.snapshots)
+    assert report["run"]["decision_ids"] == ["DEC-live"]
+    assert report["run"]["status"] == state
+    assert report["run"]["completed_at"] is None
+    assert report["run"]["valid_for_aggregation"] is False
+
+
+@pytest.mark.parametrize("archive,digest,count", [
+    ("b-demo-signed-20261130.zip", "d28a933898dfc7a692ea46da2b1e7b599a07e3c89851af0a3033bda5e67369e3", 39),
+    ("b-release-workbench-20261202.zip", "3098beb83d77d17a63fcaf9d2e5bb98b0f7d427fd7ae2060d4232bb39ab9ae5e", 11),
+])
+def test_signed_b_demos_are_readable_but_not_final(tmp_path, archive, digest, count):
+    # Pin the entire fixture, including batch keys. Never extract archive paths.
+    path = ROOT / "docs/reviews/baseline" / archive
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    with ZipFile(path) as bundle:
+        exports = [name for name in bundle.namelist() if name.endswith("/events.jsonl")]
+        assert len(exports) == count
+        for name in exports:
+            batch = name.split("/")[:-2]
+            key = "/".join([*batch, "checkpoint-public.pem"])
+            report = evaluate_platform_export(
+                _save(tmp_path, bundle.read(name)),
+                checkpoint_path=_save(tmp_path, bundle.read(name + ".checkpoint.json"), "check.json"),
+                public_key_path=_save(tmp_path, bundle.read(key), "public.pem"))
+            assert report["ledger_verification"]["checkpoint_verified"], name
+            assert report["mapping_complete"] and not report["finalized"], name
+            run = report["run"]
+            assert run["status"] == report["run_state"] == "open", name
+            assert run["completed_at"] is None and not run["valid_for_aggregation"], name
+            assert len(run["readings"]) == 8 and report["debt"] == run["readings"]["uncertainty_debt"]
 
 
 def test_signed_export_recomputes_after_source_database_is_removed(platform_session, tmp_path):
