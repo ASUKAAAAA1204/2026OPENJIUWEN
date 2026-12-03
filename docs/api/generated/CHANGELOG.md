@@ -1,5 +1,18 @@
 # TemisGuard v2.7 接口变更记录
 
+## 2026-12-03 未领取 turn 恢复与 worker 原生委派
+
+- 修复恢复扫描误杀未领取 turn：`starting` 且 `worker_id IS NULL` 的 turn 按
+  `created_at` 加 55 秒判断领取超时，不再因缺少心跳立即置 `unknown`。
+  新增回归用例 `test_unclaimed_turn_has_claim_grace`。
+- 新增内部端点 `POST /internal/v1/runs/child`：已认证 worker 依据已放行的
+  `delegate` 决策创建子运行；父决策、父轮次与 worker 绑定，同一父决策默认只建一个
+  子运行，`(parent_run_id, parent_decision_id, request_id)` 幂等。
+- 数据库迁移 v4：新增 `delegations` 表与 `parent_decision_id` 索引。
+- 生产适配器注册 `delegate_task`：openJiuwen、LangGraph、OpenAI Agents SDK
+  共用同一委派处理器，子运行身份由 worker 上下文绑定。
+- `run.delegate.create` 审计记录包含父运行、父决策与子运行。
+
 ## 2026-11-27 大快照落盘（backend 分支）
 
 - `snapshots` 增加 `storage`（`inline` / `file`）；超过
@@ -100,16 +113,17 @@
 
 ## 已知未完成（不得据此宣称验收）
 
-- openJiuwen 锁定版本 `0.1.20.post1` 当前不在 PyPI 公共索引（可检索到的最新为
-  `0.1.13.post1`），仓库内也无对应 wheel；制品获取方式尚未记录，需项目方提供
-  wheel/私有源或走版本变更单。
+- openJiuwen `0.1.20.post1` 已在 3.12 锁定环境安装并完成在线复验；CI 干净环境按
+  `requirements/m0-jiuwen-py312.lock.txt` 安装。`+temis.1` 补丁构建是否用于正式演示
+  仍待评测决定。
 - 三个正式适配器（openJiuwen `ReActAgent` / LangGraph `ToolNode` / Agents SDK
-  `Runner`）已联通“文件写入 + 人工审批”，9 次在线记录见
-  [B_DEMO_WORKERS.md](../../handoff/B_DEMO_WORKERS.md)；其余决策类（文件删除、命令、
-  网络、Git、委派工具）尚未注册到生产适配器，REWRITE、异常、取消、并发与三框架
-  在线证据仍待补。
+  `Runner`）已注册 `write_file`、`delete_file`、`run_command`、`http_request`、
+  `git_publish` 与 `delegate_task`；写入、删除、命令、通知、Git、改写、取消与并发的
+  在线记录见 [B_DEMO_WORKERS.md](../../handoff/B_DEMO_WORKERS.md)。委派仍需团队按
+  M2 矩阵补一轮三框架在线复验记录。
+- 服务端取消端点 `POST /api/v27/runs/{run_id}/cancel` 已在迁移 v3 后提供。
 - `types.ts` 不随本次交付：`openapi-v27.json` 为唯一机器可读来源，前端如需可本地
   用 `openapi-typescript` 生成，不写入 `ui/`。
-- 服务端没有取消/中止运行端点；worker 侧 `FileAdapter.cancel` 已实现但未纳入平台场景矩阵。
 - 发布闸、报价与版本比较的规则/费率是后端显式版本化配置；生产阈值与±20% 报价准确率仍需真实数据验收。
+- 投影重建 CLI 尚未实现；`turns.request_id`/`request_hash` 的事件来源口径待定。
 - M5 硬门禁（shadow ≥100 次、红队 10 样本、回放 ≥90%、导出独立复核）尚无 v2.7 报告。
