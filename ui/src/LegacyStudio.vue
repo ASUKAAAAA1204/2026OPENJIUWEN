@@ -254,10 +254,12 @@ function onExport() {
 }
 
 .legacy-bottombar {
+  position: fixed;
+  left: var(--sp-6);
+  bottom: var(--sp-6);
+  z-index: 60;
   display: flex;
   justify-content: flex-start;
-  margin-top: auto;
-  padding-top: var(--sp-3);
 }
 
 .legacy-exit {
@@ -272,6 +274,7 @@ function onExport() {
   color: var(--ink-2);
   font-size: var(--fs-label-lg);
   text-decoration: none;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 10%);
   transition:
     color 160ms ease,
     border-color 160ms ease;
