@@ -1,2 +1,5 @@
 # A 的证据源文件按原始字节保存，行尾转换会破坏 raw_sha256
 fixtures/a_100/source.csv -text
+
+# 容器入口脚本必须保持 LF，CRLF 会让 shebang 解释器路径失效
+*.sh text eol=lf
