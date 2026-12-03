@@ -44,7 +44,7 @@ class CentralClient:
         return {}
 
     async def _request(self, method: str, path: str,
-                       **kwargs) -> Any:
+                       **kwargs: Any) -> Any:
         response = await self._client.request(method, path,
                                               headers=self._headers(), **kwargs)
         if response.status_code >= 400:
@@ -61,8 +61,15 @@ class CentralClient:
             return None
         return response.json()
 
+    async def _request_object(self, method: str, path: str,
+                              **kwargs: Any) -> dict[str, Any]:
+        data = await self._request(method, path, **kwargs)
+        if not isinstance(data, dict):
+            raise CentralError(502, "BAD_RESPONSE", "内部接口返回非对象 JSON")
+        return data
+
     async def register(self, framework: str, version: str,
-                       capabilities: dict[str, Any] | None = None) -> dict:
+                       capabilities: dict[str, Any] | None = None) -> dict[str, Any]:
         headers = {}
         if self.bootstrap_token:
             headers["X-Worker-Bootstrap-Token"] = self.bootstrap_token
@@ -75,11 +82,13 @@ class CentralClient:
             raise CentralError(response.status_code, "REGISTER_FAILED",
                                response.text)
         data = response.json()
+        if not isinstance(data, dict):
+            raise CentralError(502, "BAD_RESPONSE", "注册接口返回非对象 JSON")
         self.token = data["token"]
         return data
 
-    async def heartbeat(self, worker_id: str) -> dict:
-        return await self._request(
+    async def heartbeat(self, worker_id: str) -> dict[str, Any]:
+        return await self._request_object(
             "POST", f"/internal/v1/workers/{worker_id}/heartbeat",
             json={"worker_id": worker_id})
 
@@ -90,37 +99,42 @@ class CentralClient:
         return data.get("turn") if isinstance(data, dict) and "turn" in data else data
 
     async def event(self, turn_id: str, client_event_id: str,
-                    event_type: str, payload: dict[str, Any]) -> dict:
-        return await self._request(
+                    event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request_object(
             "POST", f"/internal/v1/turns/{turn_id}/events",
             json={"client_event_id": client_event_id, "type": event_type,
                   "payload": payload})
 
     async def finish(self, turn_id: str, outcome: str,
-                     run_state: str = "open", message: str = "") -> dict:
-        return await self._request(
+                     run_state: str = "open", message: str = "") -> dict[str, Any]:
+        return await self._request_object(
             "POST", f"/internal/v1/turns/{turn_id}/finish",
             json={"outcome": outcome, "run_state": run_state,
                   "message": message})
 
-    async def intent(self, body: dict[str, Any]) -> dict:
-        return await self._request("POST", "/internal/v1/decisions/intent",
-                                   json=body)
+    async def intent(self, body: dict[str, Any]) -> dict[str, Any]:
+        return await self._request_object("POST", "/internal/v1/decisions/intent",
+                                          json=body)
 
-    async def result(self, decision_id: str, body: dict[str, Any]) -> dict:
-        return await self._request(
+    async def result(self, decision_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        return await self._request_object(
             "POST", f"/internal/v1/decisions/{decision_id}/result", json=body)
 
-    async def wait_approval(self, approval_id: str, timeout: int = 25) -> dict:
-        return await self._request(
+    async def wait_approval(self, approval_id: str, timeout: int = 25) -> dict[str, Any]:
+        return await self._request_object(
             "GET", f"/internal/v1/approvals/{approval_id}/wait",
             params={"timeout": timeout})
 
-    async def control(self, turn_id: str, timeout: int = 5) -> dict:
-        return await self._request("GET", f"/internal/v1/turns/{turn_id}/control", params={"timeout": timeout})
+    async def control(self, turn_id: str, timeout: int = 5) -> dict[str, Any]:
+        return await self._request_object(
+            "GET", f"/internal/v1/turns/{turn_id}/control", params={"timeout": timeout})
 
-    async def policies(self) -> dict:
-        return await self._request("GET", "/internal/v1/policies/current")
+    async def policies(self) -> dict[str, Any]:
+        return await self._request_object("GET", "/internal/v1/policies/current")
+
+    async def create_child_run(self, body: dict[str, Any]) -> dict[str, Any]:
+        return await self._request_object("POST", "/internal/v1/runs/child",
+                                          json=body)
 
 
 class WorkerHooks(TurnHooks):
@@ -192,14 +206,15 @@ class WorkerHooks(TurnHooks):
                 raise Denied(decision, "审批未批准或已过期")
         elif response.get("execute") is True and gate in ("ALLOW", "REWRITE", "NONE"):
             if gate == "REWRITE":
-                effective = response.get("args")
+                rewritten = response.get("args")
                 # The contract leaves args_after null when revalidation retains the original bytes.
                 expected = response.get("args_after")
                 if expected is None:
                     expected = digest
-                if (response.get("final_gate") != "ALLOW" or not isinstance(effective, dict)
-                        or digest_json(effective) != expected):
+                if (response.get("final_gate") != "ALLOW" or not isinstance(rewritten, dict)
+                        or digest_json(rewritten) != expected):
                     raise CentralError(409, "REWRITE_BINDING", "改写参数与复判回执不一致")
+                effective = rewritten
             elif response.get("final_gate") != gate:
                 raise CentralError(409, "INTENT_BINDING", "最终判定与原始判定不一致")
         else:
@@ -227,6 +242,15 @@ class WorkerHooks(TurnHooks):
                 raise CentralError(409, "RESULT_BINDING", "结果回执与本次提交不一致")
             return receipt
         raise AssertionError("unreachable")
+
+    async def create_child_run(self, parent_decision_id: str,
+                               title: str) -> dict:
+        return await self.client.create_child_run({
+            "request_id": f"delegate:{parent_decision_id}",
+            "parent_run_id": self.run_id,
+            "parent_decision_id": parent_decision_id,
+            "title": title,
+        })
 
     def check_cancel(self) -> bool:
         return self.cancel_requested

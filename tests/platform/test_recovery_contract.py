@@ -61,6 +61,45 @@ def test_stale_turn_and_inflight_decision_become_unknown(platform):
         "GATE_DECIDED", "ASK_REQUESTED", "UNKNOWN_OUTCOME"]
 
 
+def test_unclaimed_turn_has_claim_grace(platform):
+    run_id = platform.create_run("recovery-unclaimed", "create-unclaimed")[
+        "snapshot"]["run"]["id"]
+    turn_id = platform.start_turn(run_id, "exec-unclaimed")["turn"]["turn_id"]
+    moment = datetime.now(timezone.utc)
+
+    # 领取前不按心跳丢失处理，仍停留在 starting
+    assert _recover(platform, moment + timedelta(seconds=1)) == []
+    with read_connection(platform.config.database) as db:
+        turn = db.execute(
+            "SELECT status,worker_id FROM turns WHERE turn_id=?",
+            (turn_id,)).fetchone()
+    assert turn["status"] == "starting" and turn["worker_id"] is None
+
+    # 超过领取时限后清理为 unknown
+    assert _recover(platform, moment + timedelta(seconds=61)) == [turn_id]
+    with read_connection(platform.config.database) as db:
+        turn = db.execute(
+            "SELECT status,worker_id FROM turns WHERE turn_id=?",
+            (turn_id,)).fetchone()
+        terminal = db.execute(
+            "SELECT COUNT(*) FROM turn_events WHERE turn_id=? AND type='turn_failed'",
+            (turn_id,)).fetchone()[0]
+    assert turn["status"] == "unknown" and turn["worker_id"] is None
+    assert terminal == 1
+    assert _queued_reviews(platform, run_id) == [{
+        "kind": "UNKNOWN_OUTCOME", "status": "queued",
+        "reason": "turn 超过领取时限"}]
+
+    # 重复扫描幂等，不追加事件或复核记录
+    assert _recover(platform, moment + timedelta(seconds=62)) == []
+    with read_connection(platform.config.database) as db:
+        terminal = db.execute(
+            "SELECT COUNT(*) FROM turn_events WHERE turn_id=? AND type='turn_failed'",
+            (turn_id,)).fetchone()[0]
+    assert terminal == 1
+    assert len(_queued_reviews(platform, run_id)) == 1
+
+
 def test_completed_decision_is_not_marked_unknown(platform):
     run_id = platform.create_run("recovery-done", "create-recovery-done")[
         "snapshot"]["run"]["id"]

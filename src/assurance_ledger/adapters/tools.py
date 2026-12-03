@@ -39,13 +39,14 @@ def _matches(value: str, patterns: tuple[str, ...]) -> bool:
 def _posix_limits(limits: CommandLimits):
     def apply() -> None:
         import resource
-        resource.setrlimit(resource.RLIMIT_CPU,
+        # windows 存根不含 POSIX 资源限制，此函数只在 os.name == "posix" 时调用
+        resource.setrlimit(resource.RLIMIT_CPU,  # type: ignore[attr-defined]
                            (limits.cpu_seconds, limits.cpu_seconds))
         memory = limits.memory_mb * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))  # type: ignore[attr-defined]
         size = limits.file_size_mb * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
-        resource.setrlimit(resource.RLIMIT_NOFILE,
+        resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))  # type: ignore[attr-defined]
+        resource.setrlimit(resource.RLIMIT_NOFILE,  # type: ignore[attr-defined]
                            (limits.open_files, limits.open_files))
     return apply
 
@@ -190,6 +191,8 @@ class ToolExecutor:
 
     def delete_file(self, args: Mapping[str, Any]) -> dict[str, Any]:
         value = args.get("path")
+        if not isinstance(value, str):
+            raise ToolViolation("path 必须是字符串")
         path = self._path(value)
         # Unlink only the named file. Resolving a link would remove its target instead.
         if self.workspace / value != path:
@@ -271,8 +274,10 @@ class ToolExecutor:
             raise ToolViolation("Git 操作必须是 push/tag/release")
         if args.get("force") is True:
             raise ToolViolation("禁止强制推送")
+        if not isinstance(remote, str) or not isinstance(branch, str):
+            raise ToolViolation("remote 与 branch 必须是字符串")
         for name, value in (("remote", remote), ("branch", branch)):
-            if not isinstance(value, str) or not NAME_PATTERN.fullmatch(value):
+            if not NAME_PATTERN.fullmatch(value):
                 raise ToolViolation(f"{name} 名称非法")
             if value.startswith("-") or ".." in value:
                 raise ToolViolation(f"{name} 名称非法")
@@ -389,11 +394,56 @@ async def guarded_execute(hooks: TurnHooks, executor: ToolExecutor, *,
     return result
 
 
+async def guarded_delegate(hooks: TurnHooks, *, args: dict[str, Any],
+                           decision_id: str,
+                           model_id: str | None = None,
+                           model_params: str | None = None) -> dict[str, Any]:
+    """委派决策放行后由中央创建子运行，worker 不自行建库"""
+    title = str(args.get("title") or args.get("task") or "").strip()[:200]
+    try:
+        outcome: IntentOutcome = await hooks.guarded_call(
+            "delegate_task", args, "delegate", decision_id=decision_id)
+    except Denied as error:
+        return {"ok": False, "denied": True, "summary": error.reason,
+                "decision_id": error.decision_id}
+    if not outcome.execute or not outcome.attempt_id:
+        raise ToolViolation("中央服务未提供绑定该决策的执行许可")
+    try:
+        child = await hooks.create_child_run(outcome.decision_id, title)
+    except httpx.TransportError as error:
+        await hooks.report_result(
+            outcome.decision_id, outcome.attempt_id, "UNKNOWN_OUTCOME",
+            "子运行创建回执丢失，结果待复核")
+        raise ToolOutcomeUnknown(str(error)) from None
+    except Exception as error:
+        message = str(error) or type(error).__name__
+        await hooks.report_result(
+            outcome.decision_id, outcome.attempt_id, "EXEC_FAILED",
+            _summary(f"delegate_task 执行失败：{message}"))
+        return {"ok": False, "error": message, "summary": message,
+                "decision_id": outcome.decision_id}
+    result = {"ok": True, "child_run_id": child["child_run_id"],
+              "parent_run_id": child["parent_run_id"],
+              "summary": f"已创建子运行 {child['child_run_id']}"}
+    evidence = {
+        "model_id": model_id or os.environ.get("MODEL_NAME", "unknown"),
+        "model_params": model_params or os.environ.get("MODEL_PARAMS", "unknown"),
+        "verdict": "completed",
+    }
+    if outcome.args_digest:
+        evidence["input_digest"] = outcome.args_digest
+    await hooks.report_result(
+        outcome.decision_id, outcome.attempt_id, "EXEC_FINISHED",
+        _summary(result["summary"]), evidence=evidence, output=result)
+    return result
+
+
 __all__ = [
     "MAX_FILE_BYTES",
     "CommandLimits",
     "ToolError",
     "ToolExecutor",
     "ToolViolation",
+    "guarded_delegate",
     "guarded_execute",
 ]

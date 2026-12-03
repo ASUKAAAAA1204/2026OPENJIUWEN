@@ -16,8 +16,8 @@ DECISION_CLASSES = (
 )
 RESULT_STATUSES = ("completed", "failed", "unknown", "cancelled")
 APPROVAL_RESULTS = ("approved", "rejected", "timed_out", "cancelled", "pending")
-UNKNOWN_REASONS = ("heartbeat_lost", "shutdown", "worker_stopped",
-                   "adapter_error")
+UNKNOWN_REASONS = ("heartbeat_lost", "claim_timeout", "shutdown",
+                   "worker_stopped", "adapter_error")
 CHAIN_SOURCES = ("audit", "export", "verify")
 
 ALLOWED_LABELS: dict[str, dict[str, tuple[str, ...]]] = {

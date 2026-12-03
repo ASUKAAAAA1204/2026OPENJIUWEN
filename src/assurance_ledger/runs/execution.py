@@ -283,6 +283,18 @@ def recover_stale_turns(writer, journal, config: PlatformConfig, *,
         ).fetchall()
         recovered = []
         for turn in rows:
+            if turn["worker_id"] is None:
+                # 未领取的 turn 没有心跳，按创建时间判断领取超时
+                created = turn["created_at"]
+                stale = datetime.fromisoformat(created) <= cutoff
+                if not stale:
+                    continue
+                mark_turn_unknown(db, turn, journal,
+                                  reason="turn 超过领取时限，执行结果未知",
+                                  review_reason="turn 超过领取时限",
+                                  metric_reason="claim_timeout", moment=moment)
+                recovered.append(turn["turn_id"])
+                continue
             last = turn["last_seen_at"]
             stale = last is None or datetime.fromisoformat(last) <= cutoff
             if not stale:

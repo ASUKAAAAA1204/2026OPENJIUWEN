@@ -64,6 +64,9 @@ class TurnHooks(Protocol):
 
     async def emit(self, event_type: str, payload: dict[str, Any]) -> None: ...
 
+    async def create_child_run(self, parent_decision_id: str,
+                               title: str) -> dict[str, Any]: ...
+
 
 class FrameworkAdapter(Protocol):
     name: str

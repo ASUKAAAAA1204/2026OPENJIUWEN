@@ -462,6 +462,163 @@ def create_run(writer, store, config: PlatformConfig, *, user: Any,
     return writer.call(job)
 
 
+def _decision_released(db: sqlite3.Connection, decision_id: str,
+                       event: Mapping[str, Any]) -> bool:
+    gate = event.get("gate")
+    if gate == "ALLOW":
+        return True
+    if gate == "REWRITE":
+        row = db.execute(
+            "SELECT body FROM events WHERE json_extract(body,'$.decision_id')=? "
+            "AND json_extract(body,'$.event.type')='REWRITE_VALIDATED' "
+            "ORDER BY seq DESC LIMIT 1", (decision_id,)).fetchone()
+        return (row is not None
+                and json.loads(row["body"])["event"].get("gate") == "ALLOW")
+    if gate == "ASK":
+        row = db.execute(
+            "SELECT body FROM events WHERE json_extract(body,'$.decision_id')=? "
+            "AND json_extract(body,'$.event.type')='ASK_ANSWERED' "
+            "ORDER BY seq DESC LIMIT 1", (decision_id,)).fetchone()
+        return (row is not None
+                and json.loads(row["body"])["event"].get("result") == "approve")
+    return False
+
+
+def create_child_run(writer, store, config: PlatformConfig, *, worker: Any,
+                     payload: Mapping[str, Any], request_id: str,
+                     now: datetime | None = None) -> dict[str, Any]:
+    """worker 原生委派：父决策放行后创建绑定父运行的子运行"""
+    moment = now or datetime.now(timezone.utc)
+    request_id = idempotency.validate_request_id(request_id)
+    parent_run_id = payload.get("parent_run_id")
+    parent_decision_id = payload.get("parent_decision_id")
+    title = payload.get("title")
+    if not isinstance(parent_run_id, str) or not parent_run_id.strip():
+        raise ConditionFailed("parent_run_id 必填")
+    if not isinstance(parent_decision_id, str) or not parent_decision_id.strip():
+        raise ConditionFailed("parent_decision_id 必填")
+    if not isinstance(title, str) or not title.strip() or len(title) > TITLE_MAX:
+        raise ConditionFailed(f"title 必须是 1..{TITLE_MAX} 字符")
+    title = title.strip()
+    overrides = {key: payload.get(key) for key in
+                 ("workspace_id", "framework", "skill_id", "skill_version")}
+    for name, value in overrides.items():
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ConditionFailed(f"{name} 必须是非空字符串或 null")
+    request_hash = idempotency.fingerprint({
+        "parent_run_id": parent_run_id.strip(),
+        "parent_decision_id": parent_decision_id.strip(),
+        "title": title,
+        **{key: (value.strip() if isinstance(value, str) else None)
+           for key, value in overrides.items()},
+    })
+
+    def job(db: sqlite3.Connection) -> dict[str, Any]:
+        parent = get_run(db, parent_run_id.strip())
+        if parent is None:
+            raise ConditionFailed("父运行不存在")
+        if parent.state == "closed":
+            raise ConditionFailed("父运行已关闭，不能委派")
+        row = db.execute(
+            "SELECT body FROM events WHERE json_extract(body,'$.decision_id')=? "
+            "AND json_extract(body,'$.event.type')='GATE_DECIDED' "
+            "ORDER BY seq LIMIT 1", (parent_decision_id.strip(),)).fetchone()
+        if row is None:
+            raise ConditionFailed("父决策不存在")
+        event = json.loads(row["body"])["event"]
+        intent = event.get("intent") or {}
+        turn = db.execute("SELECT * FROM turns WHERE turn_id=?",
+                          (event.get("turn_id"),)).fetchone()
+        if turn is None:
+            raise ConditionFailed("父决策缺少轮次绑定")
+        if turn["run_id"] != parent.run_id:
+            raise RunPermissionError("父决策不属于该父运行")
+        if turn["worker_id"] != worker["worker_id"]:
+            raise RunPermissionError("父决策不属于该 worker")
+        if turn["segment"] != parent.segment:
+            raise ConditionFailed("父运行段号已变化")
+        if intent.get("class") != "delegate":
+            raise ConditionFailed("父决策类不是 delegate")
+        if not _decision_released(db, parent_decision_id.strip(), event):
+            raise ConditionFailed("父决策未放行")
+        depth = _delegation_depth(db, parent.run_id)
+        if depth > 3:
+            raise ConditionFailed("委派深度超过 3")
+        existing = db.execute(
+            "SELECT * FROM delegations WHERE parent_run_id=? AND "
+            "parent_decision_id=? AND request_id=?",
+            (parent.run_id, parent_decision_id.strip(), request_id)).fetchone()
+        if existing is not None:
+            if existing["request_hash"] != request_hash:
+                raise RunConflict("同一 request_id 已用于不同请求")
+            return {"created": False, "parent_run_id": parent.run_id,
+                    "parent_decision_id": parent_decision_id.strip(),
+                    "child_run_id": existing["child_run_id"], "depth": depth + 1}
+        sibling = db.execute(
+            "SELECT child_run_id FROM delegations WHERE parent_run_id=? AND "
+            "parent_decision_id=? LIMIT 1",
+            (parent.run_id, parent_decision_id.strip())).fetchone()
+        if sibling is not None:
+            raise RunConflict("同一父决策只允许创建一个子运行")
+
+        workspace_id = str(overrides["workspace_id"] or parent.workspace_id)
+        framework = str(overrides["framework"] or parent.framework)
+        skill_id = str(overrides["skill_id"] or parent.skill_id)
+        skill_version = str(overrides["skill_version"] or parent.skill_version)
+        if config.workspace(workspace_id) is None:
+            raise ConditionFailed("workspace_id 未授权")
+        if framework not in ("openJiuwen", "LangGraph", "OpenAI Agents SDK"):
+            raise ConditionFailed("framework 非法")
+        if not any(skill.id == skill_id and skill.version == skill_version
+                   for skill in config.skills):
+            raise ConditionFailed("skill_id/skill_version 未授权")
+
+        task_digest = hashlib.sha256(
+            f"{parent_decision_id.strip()}\x00{request_id}".encode("utf-8")).hexdigest()
+        task_id = "delegate-" + task_digest[:24]
+        child_run_id = run_id_for(parent.owner_user_id, task_id)
+        policy = active_policy(db)
+        whitelist_version = policy.whitelist.version if policy else None
+        policy_version = policy.version if policy else None
+        debt_threshold = policy.debt_threshold if policy else None
+        db.execute(
+            "INSERT INTO runs(run_id,task_id,title,owner_user_id,parent_run_id,"
+            "workspace_id,skill_id,skill_version,segment,state,framework,"
+            "whitelist_version,policy_version,debt_threshold,revision,created_at,"
+            "updated_at,closed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,NULL)",
+            (child_run_id, task_id, title, parent.owner_user_id, parent.run_id,
+             workspace_id, skill_id, skill_version, 1, "open", framework,
+             whitelist_version, policy_version, debt_threshold,
+             utc_iso(moment), utc_iso(moment)))
+        store.append_on(db, f"run:{child_run_id}:created", {
+            "registry_event": "RUN_CREATED", "task_id": task_id,
+            "run_id": child_run_id, "parent_run_id": parent.run_id, "segment": 1,
+            "owner_user_id": parent.owner_user_id, "workspace_id": workspace_id,
+            "skill_id": skill_id, "skill_version": skill_version,
+            "framework": framework, "whitelist_version": whitelist_version,
+            "policy_version": policy_version,
+        })
+        db.execute(
+            "INSERT INTO delegations(parent_run_id,parent_decision_id,child_run_id,"
+            "request_id,request_hash,worker_id,created_at) VALUES(?,?,?,?,?,?,?)",
+            (parent.run_id, parent_decision_id.strip(), child_run_id, request_id,
+             request_hash, worker["worker_id"], utc_iso(moment)))
+        append_audit(
+            db, actor_id=worker["worker_id"], action="run.delegate.create",
+            target_type="run", target_id=child_run_id, request_id=request_id,
+            reason="worker 原生委派",
+            detail={"parent_run_id": parent.run_id,
+                    "parent_decision_id": parent_decision_id.strip(),
+                    "child_run_id": child_run_id, "depth": depth + 1,
+                    "cross_framework": framework != parent.framework},
+            now=moment)
+        return {"created": True, "parent_run_id": parent.run_id,
+                "parent_decision_id": parent_decision_id.strip(),
+                "child_run_id": child_run_id, "depth": depth + 1}
+
+    return writer.call(job)
+
+
 def resume_run(writer, store, config: PlatformConfig, *, user: Any, run_id: str,
                payload: Mapping[str, Any], request_id: str,
                now: datetime | None = None) -> dict[str, Any]:
@@ -663,6 +820,7 @@ __all__ = [
     "child_run_ids",
     "close_run",
     "context_revision",
+    "create_child_run",
     "create_run",
     "decision_count",
     "get_run",

@@ -150,6 +150,18 @@ class CancelRequest(StrictModel):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class ChildRunRequest(StrictModel):
+    request_id: str = Field(min_length=1, max_length=160)
+    parent_run_id: str = Field(min_length=1, max_length=160)
+    parent_decision_id: str = Field(min_length=1, max_length=160)
+    title: str = Field(min_length=1, max_length=2000)
+    # 省略时继承父运行；worker 不能借此改写父运行归属
+    workspace_id: str | None = Field(default=None, max_length=160)
+    framework: Framework | None = None
+    skill_id: str | None = Field(default=None, max_length=160)
+    skill_version: str | None = Field(default=None, max_length=160)
+
+
 class InternalFinishRequest(StrictModel):
     outcome: Literal["completed", "failed", "unknown", "cancelled"]
     run_state: Literal["open", "degraded", "closed"] | None = None
@@ -189,6 +201,7 @@ __all__ = [
     "ApprovalAnswer",
     "CancelRequest",
     "Capability",
+    "ChildRunRequest",
     "ClaimIngest",
     "ClaimRequest",
     "DebtResolveRequest",

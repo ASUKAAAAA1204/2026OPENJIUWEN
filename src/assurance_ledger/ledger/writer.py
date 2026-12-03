@@ -13,11 +13,13 @@ from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, TypeVar
 
 INTENT_PRIORITY = 0
 NORMAL_PRIORITY = 1
 _STOP_PRIORITY = 99
+
+_T = TypeVar("_T")
 
 
 class WriterError(RuntimeError):
@@ -114,13 +116,13 @@ class WriterQueue:
         assert last is not None
         raise last
 
-    def submit(self, function: Callable[[sqlite3.Connection], Any], *,
-               intent: bool = False, timeout: float | None = None) -> Future:
+    def submit(self, function: Callable[[sqlite3.Connection], _T], *,
+               intent: bool = False, timeout: float | None = None) -> Future[_T]:
         if self._thread is None or not self._thread.is_alive():
             raise WriterClosed("writer not running")
         if self._closing.is_set():
             raise WriterClosed("writer closing")
-        future: Future = Future()
+        future: Future[_T] = Future()
         item = (INTENT_PRIORITY if intent else NORMAL_PRIORITY,
                 next(self._counter), future, function)
         try:
@@ -129,8 +131,8 @@ class WriterQueue:
             raise WriterBackpressure("writer queue is full") from error
         return future
 
-    def call(self, function: Callable[[sqlite3.Connection], Any], *,
-             intent: bool = False, timeout: float | None = None) -> Any:
+    def call(self, function: Callable[[sqlite3.Connection], _T], *,
+             intent: bool = False, timeout: float | None = None) -> _T:
         future = self.submit(function, intent=intent)
         try:
             return future.result(timeout=self.timeout if timeout is None else timeout)
