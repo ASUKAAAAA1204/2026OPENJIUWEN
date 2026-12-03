@@ -122,8 +122,8 @@
   在线记录见 [B_DEMO_WORKERS.md](../../handoff/B_DEMO_WORKERS.md)。委派仍需团队按
   M2 矩阵补一轮三框架在线复验记录。
 - 服务端取消端点 `POST /api/v27/runs/{run_id}/cancel` 已在迁移 v3 后提供。
-- `types.ts` 不随本次交付：`openapi-v27.json` 为唯一机器可读来源，前端如需可本地
-  用 `openapi-typescript` 生成，不写入 `ui/`。
+- `types.ts` 不随后端交付，也不作为 v2.7 契约源；前端手工维护旧 Studio 类型并为 v2.7
+  关键字段加契约测试，后端机器可读来源仍是 `openapi-v27.json`
 - 发布闸、报价与版本比较的规则/费率是后端显式版本化配置；生产阈值与±20% 报价准确率仍需真实数据验收。
 - 投影重建 CLI 尚未实现；`turns.request_id`/`request_hash` 的事件来源口径待定。
 - M5 硬门禁（shadow ≥100 次、红队 10 样本、回放 ≥90%、导出独立复核）尚无 v2.7 报告。
