@@ -113,7 +113,7 @@ class Destinations:
     @classmethod
     def from_env(cls, env, allowed_root: Path) -> Destinations:
         notice = env.get("TEMIS_WORKER_NOTICE_URL")
-        mirrors = {}
+        mirrors: dict[str, Path | str] = {}
         try:
             configured = parse_json(env.get("TEMIS_WORKER_GIT_TARGETS", "{}"))
             if not isinstance(configured, dict):

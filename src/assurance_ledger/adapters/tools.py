@@ -39,13 +39,14 @@ def _matches(value: str, patterns: tuple[str, ...]) -> bool:
 def _posix_limits(limits: CommandLimits):
     def apply() -> None:
         import resource
-        resource.setrlimit(resource.RLIMIT_CPU,
+        # windows 存根不含 POSIX 资源限制，此函数只在 os.name == "posix" 时调用
+        resource.setrlimit(resource.RLIMIT_CPU,  # type: ignore[attr-defined]
                            (limits.cpu_seconds, limits.cpu_seconds))
         memory = limits.memory_mb * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))  # type: ignore[attr-defined]
         size = limits.file_size_mb * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
-        resource.setrlimit(resource.RLIMIT_NOFILE,
+        resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))  # type: ignore[attr-defined]
+        resource.setrlimit(resource.RLIMIT_NOFILE,  # type: ignore[attr-defined]
                            (limits.open_files, limits.open_files))
     return apply
 
@@ -190,6 +191,8 @@ class ToolExecutor:
 
     def delete_file(self, args: Mapping[str, Any]) -> dict[str, Any]:
         value = args.get("path")
+        if not isinstance(value, str):
+            raise ToolViolation("path 必须是字符串")
         path = self._path(value)
         # Unlink only the named file. Resolving a link would remove its target instead.
         if self.workspace / value != path:
@@ -271,8 +274,10 @@ class ToolExecutor:
             raise ToolViolation("Git 操作必须是 push/tag/release")
         if args.get("force") is True:
             raise ToolViolation("禁止强制推送")
+        if not isinstance(remote, str) or not isinstance(branch, str):
+            raise ToolViolation("remote 与 branch 必须是字符串")
         for name, value in (("remote", remote), ("branch", branch)):
-            if not isinstance(value, str) or not NAME_PATTERN.fullmatch(value):
+            if not NAME_PATTERN.fullmatch(value):
                 raise ToolViolation(f"{name} 名称非法")
             if value.startswith("-") or ".." in value:
                 raise ToolViolation(f"{name} 名称非法")
