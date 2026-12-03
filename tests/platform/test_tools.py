@@ -12,6 +12,7 @@ from assurance_ledger.adapters.base import IntentOutcome
 from assurance_ledger.adapters.tools import (
     ToolExecutor,
     ToolViolation,
+    guarded_delegate,
     guarded_execute,
 )
 
@@ -127,3 +128,41 @@ def test_guarded_execute_reports_evidence(executor: ToolExecutor):
     assert calls["evidence"]["verdict"] == "completed"
     assert calls["evidence"]["input_digest"] == "sha256:" + "a" * 64
     assert (executor.workspace / "out.txt").read_text(encoding="utf-8") == "x"
+
+
+def test_guarded_delegate_reports_the_child_run():
+    calls = {"child": None, "result": None}
+
+    class Hooks:
+        async def guarded_call(self, tool_name, args, decision_class,
+                               decision_id=None):
+            assert tool_name == "delegate_task" and decision_class == "delegate"
+            assert decision_id == "DEC-DELEGATE"
+            return IntentOutcome(decision_id="DEC-DELEGATE",
+                                 attempt_id="ATT-DELEGATE", gate="ALLOW",
+                                 execute=True, args=args,
+                                 args_digest="sha256:" + "a" * 64)
+
+        async def create_child_run(self, decision_id, title):
+            calls["child"] = (decision_id, title)
+            return {"created": True, "parent_run_id": "RUN-PARENT",
+                    "parent_decision_id": decision_id,
+                    "child_run_id": "RUN-CHILD", "depth": 2}
+
+        async def report_result(self, decision_id, attempt_id, status,
+                                summary, evidence=None, output=None):
+            calls["result"] = (decision_id, attempt_id, status, output)
+            return {"status": status}
+
+        async def emit(self, event_type, payload):
+            return None
+
+    result = asyncio.run(guarded_delegate(
+        Hooks(), args={"task": "子任务", "title": "标题"},
+        decision_id="DEC-DELEGATE", model_id="test-model"))
+    assert result["ok"] is True and result["child_run_id"] == "RUN-CHILD"
+    assert calls["child"] == ("DEC-DELEGATE", "标题")
+    decision_id, attempt_id, status, output = calls["result"]
+    assert (decision_id, attempt_id, status) == (
+        "DEC-DELEGATE", "ATT-DELEGATE", "EXEC_FINISHED")
+    assert output["child_run_id"] == "RUN-CHILD"

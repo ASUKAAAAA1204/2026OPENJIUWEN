@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from ..ledger.canonical import digest_json, parse_json
 from ..rail.model_config import DeepSeekSettings, ModelConfigError, load_deepseek_settings
 from .base import AdapterUnavailable, TurnHooks, TurnRequest, TurnResult
-from .tools import CommandLimits, guarded_execute
+from .tools import CommandLimits, guarded_delegate, guarded_execute
 from .workspace_tools import OPERATIONS, Destinations, WorkspaceExecutor
 INSTRUCTIONS = (
     "Only use one registered workspace tool for an explicit user request. Use the exact path, content, "
@@ -156,11 +156,18 @@ class FileAdapter:
                 wire_args = await asyncio.to_thread(tool.publish_intent, **args)
             identity = [request.run_id, request.segment, request.turn_id, self.name, step.call_id]
             decision_id = "DEC-" + digest_json(identity).removeprefix("sha256:")
-            result = await guarded_execute(
-                hooks, tool, tool_name=name, args=wire_args if wire_args is not None else args,
-                decision_class=operation.decision_class, decision_id=decision_id,
-                model_id=step.model, model_params=json.dumps({"sdk_call_id": step.call_id, "temperature": 0}),
-            )
+            model_params = json.dumps({"sdk_call_id": step.call_id, "temperature": 0})
+            if name == "delegate_task":
+                result = await guarded_delegate(
+                    hooks, args=wire_args if wire_args is not None else args,
+                    decision_id=decision_id, model_id=step.model,
+                    model_params=model_params)
+            else:
+                result = await guarded_execute(
+                    hooks, tool, tool_name=name, args=wire_args if wire_args is not None else args,
+                    decision_class=operation.decision_class, decision_id=decision_id,
+                    model_id=step.model, model_params=model_params,
+                )
             ok = result["ok"]
             if ok and name == "run_command":
                 version_output = result["stdout"].strip()[:160]
@@ -189,8 +196,14 @@ class FileAdapter:
             args = {"remote": remote, "branch": branch, "force": force}
             return await execute("git_publish", args)
 
+        async def delegate_task(task: str, title: str | None = None) -> str:
+            """Create a child run for a delegated subtask."""
+            args = {"task": task} if title is None else {"task": task, "title": title}
+            return await execute("delegate_task", args)
+
         available = {"write_file": write_file, "delete_file": delete_file, "run_command": run_command,
-                     "http_request": http_request, "git_publish": git_publish}
+                     "http_request": http_request, "git_publish": git_publish,
+                     "delegate_task": delegate_task}
         handlers = {name: available[name] for name in self.destinations.tool_names()}
         self.active[request.turn_id] = asyncio.current_task()
         try:

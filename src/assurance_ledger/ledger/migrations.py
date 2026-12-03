@@ -11,7 +11,7 @@ from typing import Iterable
 
 from .canonical import utc_iso
 
-LATEST_VERSION = 3
+LATEST_VERSION = 4
 
 _V1: tuple[str, ...] = (
     """CREATE TABLE IF NOT EXISTS events(
@@ -349,7 +349,22 @@ _V3: tuple[str, ...] = (
     "ALTER TABLE snapshots ADD COLUMN storage TEXT NOT NULL DEFAULT 'inline'",
 )
 
-MIGRATIONS: tuple[tuple[int, tuple[str, ...]], ...] = ((1, _V1), (2, _V2), (3, _V3))
+_V4: tuple[str, ...] = (
+    # worker 原生委派：父决策与子运行一一绑定
+    """CREATE TABLE IF NOT EXISTS delegations(
+        parent_run_id TEXT NOT NULL REFERENCES runs(run_id),
+        parent_decision_id TEXT NOT NULL,
+        child_run_id TEXT NOT NULL UNIQUE REFERENCES runs(run_id),
+        request_id TEXT NOT NULL,
+        request_hash TEXT NOT NULL,
+        worker_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(parent_run_id, parent_decision_id, request_id))""",
+    "CREATE INDEX IF NOT EXISTS delegations_decision ON delegations(parent_run_id, parent_decision_id)",
+)
+
+MIGRATIONS: tuple[tuple[int, tuple[str, ...]], ...] = (
+    (1, _V1), (2, _V2), (3, _V3), (4, _V4))
 # 重建表期间必须关闭外键，否则 DROP TABLE turns 会触发子表外键错误
 FOREIGN_KEYS_OFF = frozenset({3})
 

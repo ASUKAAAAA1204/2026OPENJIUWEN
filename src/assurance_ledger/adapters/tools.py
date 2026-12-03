@@ -389,11 +389,56 @@ async def guarded_execute(hooks: TurnHooks, executor: ToolExecutor, *,
     return result
 
 
+async def guarded_delegate(hooks: TurnHooks, *, args: dict[str, Any],
+                           decision_id: str,
+                           model_id: str | None = None,
+                           model_params: str | None = None) -> dict[str, Any]:
+    """委派决策放行后由中央创建子运行，worker 不自行建库"""
+    title = str(args.get("title") or args.get("task") or "").strip()[:200]
+    try:
+        outcome: IntentOutcome = await hooks.guarded_call(
+            "delegate_task", args, "delegate", decision_id=decision_id)
+    except Denied as error:
+        return {"ok": False, "denied": True, "summary": error.reason,
+                "decision_id": error.decision_id}
+    if not outcome.execute or not outcome.attempt_id:
+        raise ToolViolation("中央服务未提供绑定该决策的执行许可")
+    try:
+        child = await hooks.create_child_run(outcome.decision_id, title)
+    except httpx.TransportError as error:
+        await hooks.report_result(
+            outcome.decision_id, outcome.attempt_id, "UNKNOWN_OUTCOME",
+            "子运行创建回执丢失，结果待复核")
+        raise ToolOutcomeUnknown(str(error)) from None
+    except Exception as error:
+        message = str(error) or type(error).__name__
+        await hooks.report_result(
+            outcome.decision_id, outcome.attempt_id, "EXEC_FAILED",
+            _summary(f"delegate_task 执行失败：{message}"))
+        return {"ok": False, "error": message, "summary": message,
+                "decision_id": outcome.decision_id}
+    result = {"ok": True, "child_run_id": child["child_run_id"],
+              "parent_run_id": child["parent_run_id"],
+              "summary": f"已创建子运行 {child['child_run_id']}"}
+    evidence = {
+        "model_id": model_id or os.environ.get("MODEL_NAME", "unknown"),
+        "model_params": model_params or os.environ.get("MODEL_PARAMS", "unknown"),
+        "verdict": "completed",
+    }
+    if outcome.args_digest:
+        evidence["input_digest"] = outcome.args_digest
+    await hooks.report_result(
+        outcome.decision_id, outcome.attempt_id, "EXEC_FINISHED",
+        _summary(result["summary"]), evidence=evidence, output=result)
+    return result
+
+
 __all__ = [
     "MAX_FILE_BYTES",
     "CommandLimits",
     "ToolError",
     "ToolExecutor",
     "ToolViolation",
+    "guarded_delegate",
     "guarded_execute",
 ]

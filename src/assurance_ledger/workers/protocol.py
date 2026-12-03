@@ -122,6 +122,10 @@ class CentralClient:
     async def policies(self) -> dict:
         return await self._request("GET", "/internal/v1/policies/current")
 
+    async def create_child_run(self, body: dict[str, Any]) -> dict:
+        return await self._request("POST", "/internal/v1/runs/child",
+                                   json=body)
+
 
 class WorkerHooks(TurnHooks):
     def __init__(self, client: CentralClient, turn_id: str,
@@ -227,6 +231,15 @@ class WorkerHooks(TurnHooks):
                 raise CentralError(409, "RESULT_BINDING", "结果回执与本次提交不一致")
             return receipt
         raise AssertionError("unreachable")
+
+    async def create_child_run(self, parent_decision_id: str,
+                               title: str) -> dict:
+        return await self.client.create_child_run({
+            "request_id": f"delegate:{parent_decision_id}",
+            "parent_run_id": self.run_id,
+            "parent_decision_id": parent_decision_id,
+            "title": title,
+        })
 
     def check_cancel(self) -> bool:
         return self.cancel_requested
