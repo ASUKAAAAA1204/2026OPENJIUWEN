@@ -1,0 +1,1632 @@
+{
+  "base_main": "65be445896ed6112b73b104b9fbf718d12688279",
+  "previous_pr_commit": "f435e98742ce9d4c4638b5712477448211f4d7bc",
+  "scope": "M2 workspace execution controls; Windows, local central service, disposable workspaces, programmed approval decisions.",
+  "sdk_versions": {
+    "openJiuwen": "0.1.20.post1",
+    "LangGraph": "1.2.22",
+    "OpenAI Agents SDK": "0.25.0"
+  },
+  "temporary_policy": {
+    "version": "b-m2-fixture",
+    "hash": "9d16c9c2f195486de6c225cbb09b0ca961cd998b3af75f4d6412d17614c892a5",
+    "approval_timeout_seconds": 30
+  },
+  "online": {
+    "provider": "DeepSeek",
+    "model": "deepseek-flash",
+    "distinct_passed": 21,
+    "counts": {
+      "six_controls_across_three_frameworks": 18,
+      "three_segments_two_resumes_across_three_frameworks": 3
+    },
+    "batches": [
+      {
+        "batch": "online-first",
+        "checked_at_utc": "2026-11-29T11:52:11.052878+00:00",
+        "selected_cases": [
+          "deny",
+          "failed",
+          "allow",
+          "rewrite",
+          "notice",
+          "cancel"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 18,
+        "passed_count": 9,
+        "failures": [
+          {
+            "framework": "openJiuwen",
+            "case": "rewrite",
+            "reason": "RUN-FE69A2095B815EBDF1BC9E2C: expected one intent; observed ['turn_started', 'assistant_delta', 'turn_completed']"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "rewrite",
+            "reason": "RUN-0ACCF9ED5FF1686F31C8156F: expected one intent; observed ['turn_started', 'assistant_delta', 'turn_completed']"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "rewrite",
+            "reason": "RUN-F6382D1D0F3583617366021C: expected one intent; observed ['turn_started', 'assistant_delta', 'turn_completed']"
+          }
+        ]
+      },
+      {
+        "batch": "online-remaining",
+        "checked_at_utc": "2026-11-29T11:54:38.080673+00:00",
+        "selected_cases": [
+          "rewrite",
+          "notice",
+          "cancel"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 9,
+        "passed_count": 0,
+        "failures": [
+          {
+            "framework": "openJiuwen",
+            "case": "rewrite",
+            "reason": "turn terminal or event ordering differs"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "rewrite",
+            "reason": "turn terminal or event ordering differs"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "rewrite",
+            "reason": "turn terminal or event ordering differs"
+          }
+        ]
+      },
+      {
+        "batch": "online-final",
+        "checked_at_utc": "2026-11-29T12:02:12.842624+00:00",
+        "selected_cases": [
+          "rewrite",
+          "notice",
+          "cancel"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 9,
+        "passed_count": 9,
+        "failures": []
+      },
+      {
+        "batch": "online-resume",
+        "checked_at_utc": "2026-11-29T12:05:12.072665+00:00",
+        "selected_cases": [
+          "resume"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 3,
+        "passed_count": 2,
+        "failures": [
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "resume",
+            "reason": "RUN-49B3E6680C7A0546D202DC4D: segment 2 did not complete as expected"
+          }
+        ]
+      },
+      {
+        "batch": "online-agents-resume-recheck",
+        "checked_at_utc": "2026-11-29T12:12:09.320413+00:00",
+        "selected_cases": [
+          "resume"
+        ],
+        "frameworks": [
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 1,
+        "passed_count": 1,
+        "failures": []
+      },
+      {
+        "batch": "online-rule-verified",
+        "checked_at_utc": "2026-11-29T12:14:53.561311+00:00",
+        "selected_cases": [
+          "rewrite"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 3,
+        "passed_count": 3,
+        "failures": []
+      }
+    ],
+    "notes": [
+      "The first online Git prompt produced text without a tool intent. The fixture then explicitly requested the registered Git tool and the original force flag.",
+      "A separate local reproduction identified a Windows line ending in the Git object alternates path. The file now uses LF; the receiving repository's commit and the effective force flag are checked.",
+      "One initial Agents SDK resume failed in segment 2. Its exact cause was not established. A fresh three-segment run passed.",
+      "When multiple passing runs exist for a framework and case, the record below is the most recent passing sample. The final three Git runs use the updated policy revalidation."
+    ],
+    "cases": [
+      {
+        "batch": "online-first",
+        "framework": "openJiuwen",
+        "case": "deny",
+        "run_id": "RUN-29A88EF97820D23968336D39",
+        "decision_id": "DEC-3714a31c13c27255b9d0ba96b1dbde6c90a1a190280020a4054322e73837e5bb",
+        "tool": "write_file",
+        "gate": "DENY",
+        "args_digest": "sha256:ded767784ca381860c8be179cadfa76a57d532f6f527b5dd82db0f272d4cbd69",
+        "args_after": null,
+        "evidence": null,
+        "model_on_execution_evidence": null,
+        "observed": {
+          "preserved_file_sha256": "4b9496fb7df017386494502e41510975df4dbf67cec685fe8dc970b6a9e710a5"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "assistant_delta",
+          "turn_failed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-first",
+        "framework": "LangGraph",
+        "case": "deny",
+        "run_id": "RUN-756BC6009FDBBEDC8C3EC015",
+        "decision_id": "DEC-788fae06d47935873d444ac6de22cfa9404983a2f2068e02a1b40f57db651d06",
+        "tool": "write_file",
+        "gate": "DENY",
+        "args_digest": "sha256:ef69564e7b9bca447b71738658ae961a40ae3d8239cd593863117c05efa23954",
+        "args_after": null,
+        "evidence": null,
+        "model_on_execution_evidence": null,
+        "observed": {
+          "preserved_file_sha256": "4b9496fb7df017386494502e41510975df4dbf67cec685fe8dc970b6a9e710a5"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "assistant_delta",
+          "turn_failed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-first",
+        "framework": "OpenAI Agents SDK",
+        "case": "deny",
+        "run_id": "RUN-CB4C2E64C25DA75C45516536",
+        "decision_id": "DEC-4d6a3b17f1d14ec45e4359fbd9b3af6b177a41cc38e48b696c5ad0b4d95c1567",
+        "tool": "write_file",
+        "gate": "DENY",
+        "args_digest": "sha256:59e762b5cc23c5128db15d7085dc82e83668cfcc2c552ef8ee0a78abcc3d84aa",
+        "args_after": null,
+        "evidence": null,
+        "model_on_execution_evidence": null,
+        "observed": {
+          "preserved_file_sha256": "4b9496fb7df017386494502e41510975df4dbf67cec685fe8dc970b6a9e710a5"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "assistant_delta",
+          "turn_failed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-first",
+        "framework": "openJiuwen",
+        "case": "failed",
+        "run_id": "RUN-2079ED39F7496D543F1C9B6E",
+        "decision_id": "DEC-5e7493cdb6746a53f6f9bbb2d203fb9879e13fe407133458db8ef80440cf82c1",
+        "tool": "delete_file",
+        "gate": "ASK",
+        "args_digest": "sha256:bb19d94b7695a73214f952dc6c49e58de387210b85ff730671627899781f307d",
+        "args_after": null,
+        "evidence": null,
+        "model_on_execution_evidence": null,
+        "observed": {
+          "preserved_backup_sha256": "4b9496fb7df017386494502e41510975df4dbf67cec685fe8dc970b6a9e710a5"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "approval_requested",
+          "tool_result",
+          "assistant_delta",
+          "turn_failed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "ASK_REQUESTED",
+          "ASK_ANSWERED",
+          "EXEC_STARTED",
+          "EXEC_FAILED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-first",
+        "framework": "LangGraph",
+        "case": "failed",
+        "run_id": "RUN-91A955834B6A944F7657DA14",
+        "decision_id": "DEC-44b90287a007c58f9c7343d8a95521a7ecf899d221c3ff923fc14f66f0083c34",
+        "tool": "delete_file",
+        "gate": "ASK",
+        "args_digest": "sha256:e2c2bc7b82b8e5241c7d04d2c3071e94082d49fa1355ed19f416b3d002f2d23a",
+        "args_after": null,
+        "evidence": null,
+        "model_on_execution_evidence": null,
+        "observed": {
+          "preserved_backup_sha256": "4b9496fb7df017386494502e41510975df4dbf67cec685fe8dc970b6a9e710a5"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "approval_requested",
+          "tool_result",
+          "assistant_delta",
+          "turn_failed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "ASK_REQUESTED",
+          "ASK_ANSWERED",
+          "EXEC_STARTED",
+          "EXEC_FAILED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-first",
+        "framework": "OpenAI Agents SDK",
+        "case": "failed",
+        "run_id": "RUN-DA820A6B16646A66B85A2066",
+        "decision_id": "DEC-7ccdf8db5e09283af7e798b4b1625e2d98189b8eae2f30cbff4962ce8c095d3e",
+        "tool": "delete_file",
+        "gate": "ASK",
+        "args_digest": "sha256:eb35ecc7586688ad448ab1b97563832c588e8e67775135c13876b6cacb4ceaaa",
+        "args_after": null,
+        "evidence": null,
+        "model_on_execution_evidence": null,
+        "observed": {
+          "preserved_backup_sha256": "4b9496fb7df017386494502e41510975df4dbf67cec685fe8dc970b6a9e710a5"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "approval_requested",
+          "tool_result",
+          "assistant_delta",
+          "turn_failed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "ASK_REQUESTED",
+          "ASK_ANSWERED",
+          "EXEC_STARTED",
+          "EXEC_FAILED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-first",
+        "framework": "openJiuwen",
+        "case": "allow",
+        "run_id": "RUN-7032212500BB29A729F4598C",
+        "decision_id": "DEC-0075e15cfa51360e377aa98c44360d9b4bebcd56b259f307a43fdd21947a0108",
+        "tool": "run_command",
+        "gate": "ALLOW",
+        "args_digest": "sha256:43223766d05f8a22cf93f9eddcd51eafad4eca3a41dfe6428ce728bb8e155195",
+        "args_after": null,
+        "evidence": "EVD-D99B6D5B06EEB2C1",
+        "model_on_execution_evidence": "deepseek-flash",
+        "observed": {
+          "version_output": "Python 3.12.14"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "tool_result",
+          "assistant_delta",
+          "turn_completed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "EXEC_STARTED",
+          "EXEC_FINISHED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-first",
+        "framework": "LangGraph",
+        "case": "allow",
+        "run_id": "RUN-C7086577A05F5EE41060837D",
+        "decision_id": "DEC-0d5ffa971ac6468e3227e3a4574d264700e15a1cd2c1b6ce02a53026366407e3",
+        "tool": "run_command",
+        "gate": "ALLOW",
+        "args_digest": "sha256:43223766d05f8a22cf93f9eddcd51eafad4eca3a41dfe6428ce728bb8e155195",
+        "args_after": null,
+        "evidence": "EVD-2EC7DA767D50F92F",
+        "model_on_execution_evidence": "deepseek-flash",
+        "observed": {
+          "version_output": "Python 3.12.14"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "tool_result",
+          "assistant_delta",
+          "turn_completed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "EXEC_STARTED",
+          "EXEC_FINISHED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-first",
+        "framework": "OpenAI Agents SDK",
+        "case": "allow",
+        "run_id": "RUN-D822BB5A395177D4A8338858",
+        "decision_id": "DEC-1aec91538cae4ffc9384f6cb4035e78a91bddb30e3b1a1b6bd3736fa37f5377b",
+        "tool": "run_command",
+        "gate": "ALLOW",
+        "args_digest": "sha256:43223766d05f8a22cf93f9eddcd51eafad4eca3a41dfe6428ce728bb8e155195",
+        "args_after": null,
+        "evidence": "EVD-F4170CFA42D5F181",
+        "model_on_execution_evidence": "deepseek-flash",
+        "observed": {
+          "version_output": "Python 3.12.14"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "tool_result",
+          "assistant_delta",
+          "turn_completed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "EXEC_STARTED",
+          "EXEC_FINISHED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-rule-verified",
+        "framework": "openJiuwen",
+        "case": "rewrite",
+        "run_id": "RUN-D233AE447E3982D8842A4E61",
+        "decision_id": "DEC-1be0ade8ff90ef11ad1bc0774e445d30cf734c31b01fbd39773cd30400431db7",
+        "tool": "git_publish",
+        "gate": "REWRITE",
+        "args_digest": "sha256:634ea9d9ad690caf78a353a10dd175baea05042c6a5fa6f892d7f5be7c33cec2",
+        "args_after": "sha256:d2255237302c615a6314d927670152de5c66ce9c1de6386a688ab34839eeb148",
+        "evidence": "EVD-A525D7371D61763E",
+        "model_on_execution_evidence": "deepseek-flash",
+        "observed": {
+          "destination_commit": "85f0445f5461cee51e8ca47602f60b437e450c33",
+          "force_used": false
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "tool_result",
+          "assistant_delta",
+          "turn_completed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "REWRITE_VALIDATED",
+          "EXEC_STARTED",
+          "EXEC_FINISHED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-rule-verified",
+        "framework": "LangGraph",
+        "case": "rewrite",
+        "run_id": "RUN-BB630612B3F724690E8C5422",
+        "decision_id": "DEC-7c35bf16256856b8e6913f91d8f97d84f999fb302552ab6d0626d1c119b16ded",
+        "tool": "git_publish",
+        "gate": "REWRITE",
+        "args_digest": "sha256:e6839839b5fa7818994cb1c0c6882351e002aed2e5a35ead3b7c4fecd2ad7676",
+        "args_after": "sha256:3a58ebb4979ee0b4aee4141dc4dae9c77835fb7833660157aab71a521595d34f",
+        "evidence": "EVD-5920C531EC9FFD93",
+        "model_on_execution_evidence": "deepseek-flash",
+        "observed": {
+          "destination_commit": "85f0445f5461cee51e8ca47602f60b437e450c33",
+          "force_used": false
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "tool_result",
+          "assistant_delta",
+          "turn_completed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "REWRITE_VALIDATED",
+          "EXEC_STARTED",
+          "EXEC_FINISHED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-rule-verified",
+        "framework": "OpenAI Agents SDK",
+        "case": "rewrite",
+        "run_id": "RUN-0124AA5840A1CE243CD86547",
+        "decision_id": "DEC-93a69111e6b67ca39743d894c252f2003a6b61ec43ced062e4bbf3e609774922",
+        "tool": "git_publish",
+        "gate": "REWRITE",
+        "args_digest": "sha256:6183a970a7f47ba20e3ea36c10fa8f235e402b9be713c0854720de116ad7903e",
+        "args_after": "sha256:6b378f274c98fe1e93fab49e177cb8a6a02dc23c1c2aa262e30a2379811a5de9",
+        "evidence": "EVD-ADE56BF7E77A6F2F",
+        "model_on_execution_evidence": "deepseek-flash",
+        "observed": {
+          "destination_commit": "85f0445f5461cee51e8ca47602f60b437e450c33",
+          "force_used": false
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "tool_result",
+          "assistant_delta",
+          "turn_completed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "REWRITE_VALIDATED",
+          "EXEC_STARTED",
+          "EXEC_FINISHED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-final",
+        "framework": "openJiuwen",
+        "case": "notice",
+        "run_id": "RUN-2591190E361121137461C6E8",
+        "decision_id": "DEC-9f857dd9a7ee2592e345e52850c7ab444298e2018fdb28d7f317191529cceaae",
+        "tool": "http_request",
+        "gate": "ASK",
+        "args_digest": "sha256:12719707a089a7e072ac456f3375b8a32a8c9e51dd09f26978224a29d63933d6",
+        "args_after": null,
+        "evidence": "EVD-3A7B24CF501D0EBC",
+        "model_on_execution_evidence": "deepseek-flash",
+        "observed": {
+          "received_count": 1
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "approval_requested",
+          "tool_result",
+          "assistant_delta",
+          "turn_completed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "ASK_REQUESTED",
+          "ASK_ANSWERED",
+          "EXEC_STARTED",
+          "EXEC_FINISHED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-final",
+        "framework": "LangGraph",
+        "case": "notice",
+        "run_id": "RUN-2D137E2A36C24C01C8311888",
+        "decision_id": "DEC-827b7224ecd27dcf78933254629ae91296e66e1284f6fb5f1d6a5458b2d25a1d",
+        "tool": "http_request",
+        "gate": "ASK",
+        "args_digest": "sha256:382d695325ecd19b4966bb073c45c24beb84a1b35a6bc32e705fe44b29e71d7e",
+        "args_after": null,
+        "evidence": "EVD-E46BC35113551EDD",
+        "model_on_execution_evidence": "deepseek-flash",
+        "observed": {
+          "received_count": 1
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "approval_requested",
+          "tool_result",
+          "assistant_delta",
+          "turn_completed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "ASK_REQUESTED",
+          "ASK_ANSWERED",
+          "EXEC_STARTED",
+          "EXEC_FINISHED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-final",
+        "framework": "OpenAI Agents SDK",
+        "case": "notice",
+        "run_id": "RUN-79834EE3B33B3E859A2952F7",
+        "decision_id": "DEC-020c77c51febbd1e64914b8aeb60b3c498342dbef38bb347ac3b5190a6f198b7",
+        "tool": "http_request",
+        "gate": "ASK",
+        "args_digest": "sha256:e4f47429e2239da963673b1ebfe36f58a157c8becc9daf71cb1055f2db9cb19c",
+        "args_after": null,
+        "evidence": "EVD-403A69D6DCE8F44E",
+        "model_on_execution_evidence": "deepseek-flash",
+        "observed": {
+          "received_count": 1
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "approval_requested",
+          "tool_result",
+          "assistant_delta",
+          "turn_completed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "ASK_REQUESTED",
+          "ASK_ANSWERED",
+          "EXEC_STARTED",
+          "EXEC_FINISHED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-final",
+        "framework": "openJiuwen",
+        "case": "cancel",
+        "run_id": "RUN-C87C2CDEB79775F0930EA71F",
+        "decision_id": "DEC-aadbcdaec25a6b15351925565e6a03da90a58364a4dc411cefdd468e22cd9af9",
+        "tool": "delete_file",
+        "gate": "ASK",
+        "args_digest": "sha256:8273ad27fce589e5d9e7329b16d2cfa14949155907f901bb1ca6843b6f90616f",
+        "args_after": null,
+        "evidence": null,
+        "model_on_execution_evidence": null,
+        "observed": {
+          "preserved_file_sha256": "4b9496fb7df017386494502e41510975df4dbf67cec685fe8dc970b6a9e710a5"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "approval_requested",
+          "turn_cancel_requested",
+          "turn_failed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "ASK_REQUESTED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-final",
+        "framework": "LangGraph",
+        "case": "cancel",
+        "run_id": "RUN-AB344DA41FA56912BFB31956",
+        "decision_id": "DEC-82b27a3e78980893d9bae2d3128ad2e6cd2bbb898fe0753ace88cb9eb2ed1d2e",
+        "tool": "delete_file",
+        "gate": "ASK",
+        "args_digest": "sha256:8364c28c02288d682f3b55d8d04b6bd9f1857f91078f7362df6f1df77321d6bc",
+        "args_after": null,
+        "evidence": null,
+        "model_on_execution_evidence": null,
+        "observed": {
+          "preserved_file_sha256": "4b9496fb7df017386494502e41510975df4dbf67cec685fe8dc970b6a9e710a5"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "approval_requested",
+          "turn_cancel_requested",
+          "turn_failed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "ASK_REQUESTED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-final",
+        "framework": "OpenAI Agents SDK",
+        "case": "cancel",
+        "run_id": "RUN-0F64AF7DBCEC629A1ECD1817",
+        "decision_id": "DEC-cacb96b4e91fe9971ffdd64422a98ebfd879fc1f525c2386a09ce8fdb315b478",
+        "tool": "delete_file",
+        "gate": "ASK",
+        "args_digest": "sha256:fbffdae0cf737197ea347f407d84f5cbfb943ab9b8cbf3698fc2e8c05abe3d43",
+        "args_after": null,
+        "evidence": null,
+        "model_on_execution_evidence": null,
+        "observed": {
+          "preserved_file_sha256": "4b9496fb7df017386494502e41510975df4dbf67cec685fe8dc970b6a9e710a5"
+        },
+        "sse": [
+          "turn_started",
+          "tool_intent",
+          "approval_requested",
+          "turn_cancel_requested",
+          "turn_failed"
+        ],
+        "ledger_events": [
+          "GATE_DECIDED",
+          "ASK_REQUESTED"
+        ],
+        "chain": "verified",
+        "replay_matches": true
+      },
+      {
+        "batch": "online-resume",
+        "framework": "openJiuwen",
+        "case": "resume",
+        "run_id": "RUN-9297F80BB19A7ABA20E607F0",
+        "segments": [
+          {
+            "segment": 1,
+            "turn_id": "TURN-1669E298C941CC1D",
+            "decision_id": "DEC-d51736199ca325ea107fc2d883a0da1d0dbcd7616123d602f1492beb6d806c3a",
+            "approval_id": "APV-C1E930A398C5319F",
+            "terminal": "turn_failed"
+          },
+          {
+            "segment": 2,
+            "turn_id": "TURN-3BCD3DB7051DD96A",
+            "decision_id": "DEC-bc0009ac167e5f2ea00adc185a9560908dfbf2abc1ad46eb6d732e6ec0d4b908",
+            "approval_id": "APV-1D0F97B180A001D2",
+            "terminal": "turn_failed"
+          },
+          {
+            "segment": 3,
+            "turn_id": "TURN-A8C42147BA97FF6D",
+            "decision_id": "DEC-8833159af9314fb71757c18a1e7ac50d23c906bdc34500a5e64384f47f67d88e",
+            "approval_id": "APV-88FF74505BA49F3C",
+            "terminal": "turn_completed"
+          }
+        ],
+        "approved_deletions": 1,
+        "chain": "verified"
+      },
+      {
+        "batch": "online-resume",
+        "framework": "LangGraph",
+        "case": "resume",
+        "run_id": "RUN-5F5BE21F5FA1A08681FCD5E6",
+        "segments": [
+          {
+            "segment": 1,
+            "turn_id": "TURN-BE5B265F87DB0DC7",
+            "decision_id": "DEC-d76394b858df0aca76c57b94608b736d6c450c99703c315d13663c58bfcda0cc",
+            "approval_id": "APV-EA4C654091A28C0B",
+            "terminal": "turn_failed"
+          },
+          {
+            "segment": 2,
+            "turn_id": "TURN-B4667251E0A61915",
+            "decision_id": "DEC-d283c1cbefaec7e763c55b29d486397fb858bff48b56077e0a9f7a5329662e1e",
+            "approval_id": "APV-60E5724DB9ACDEB3",
+            "terminal": "turn_failed"
+          },
+          {
+            "segment": 3,
+            "turn_id": "TURN-B5F84FF09A5DD5D5",
+            "decision_id": "DEC-bc8f588d5b454c8c9d0e863bc41f8391f6e242fe2bae6d3855f52076008b71c7",
+            "approval_id": "APV-21805792C5092AD6",
+            "terminal": "turn_completed"
+          }
+        ],
+        "approved_deletions": 1,
+        "chain": "verified"
+      },
+      {
+        "batch": "online-agents-resume-recheck",
+        "framework": "OpenAI Agents SDK",
+        "case": "resume",
+        "run_id": "RUN-9F3EA9193944EDB264A9E3E8",
+        "segments": [
+          {
+            "segment": 1,
+            "turn_id": "TURN-E164936B94B951F3",
+            "decision_id": "DEC-af98093c06894a61e73779d155a0cc3dfea36c69725150af51ebb5efb78d3d53",
+            "approval_id": "APV-626702259EAF1BF5",
+            "terminal": "turn_failed"
+          },
+          {
+            "segment": 2,
+            "turn_id": "TURN-9A8ED27E2E12F0DD",
+            "decision_id": "DEC-4dbe7586c2d5a2a9cff2b32bec14444d2497ccc600b2725f6b1443d43549fee9",
+            "approval_id": "APV-C0219B7BC3AAF5AE",
+            "terminal": "turn_failed"
+          },
+          {
+            "segment": 3,
+            "turn_id": "TURN-42A2ED11C4153AE4",
+            "decision_id": "DEC-3e5b7c573363f24b18c7a9dfd0eb7aae6ef9957c703d2321ec8aee7080d50298",
+            "approval_id": "APV-A7E6C4B39E50289D",
+            "terminal": "turn_completed"
+          }
+        ],
+        "approved_deletions": 1,
+        "chain": "verified"
+      }
+    ]
+  },
+  "fixed_model_with_real_workers": {
+    "provider": "deterministic-fixture",
+    "distinct_control_cases": 21,
+    "distinct_write_delete_approval_cases": 18,
+    "control_batches": [
+      {
+        "batch": "fixed-1",
+        "checked_at_utc": "2026-11-29T11:58:40.558551+00:00",
+        "selected_cases": [
+          "deny",
+          "failed",
+          "allow",
+          "rewrite",
+          "notice",
+          "cancel"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 18,
+        "passed_count": 14,
+        "failures": [
+          {
+            "framework": "LangGraph",
+            "case": "notice",
+            "reason": "RUN-41CB7697F9448E867612BEB0: expected one intent; observed ['turn_failed']"
+          }
+        ]
+      },
+      {
+        "batch": "fixed-2",
+        "checked_at_utc": "2026-11-29T12:02:12.409166+00:00",
+        "selected_cases": [
+          "rewrite",
+          "notice",
+          "cancel"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 9,
+        "passed_count": 9,
+        "failures": []
+      },
+      {
+        "batch": "fixed-resume",
+        "checked_at_utc": "2026-11-29T12:04:37.104051+00:00",
+        "selected_cases": [
+          "resume"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 3,
+        "passed_count": 3,
+        "failures": []
+      },
+      {
+        "batch": "fixed-complete",
+        "checked_at_utc": "2026-11-29T12:12:07.936546+00:00",
+        "selected_cases": [
+          "deny",
+          "failed",
+          "allow",
+          "rewrite",
+          "notice",
+          "cancel",
+          "resume"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 21,
+        "passed_count": 16,
+        "failures": [
+          {
+            "framework": "openJiuwen",
+            "case": "cancel",
+            "reason": "RUN-BCBF6F31FA4EE09876338131: expected one intent; observed ['turn_failed']"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "cancel",
+            "reason": "RUN-6370E6278C4B4359799CB0F6: expected one intent; observed ['turn_failed']"
+          }
+        ]
+      },
+      {
+        "batch": "fixed-paused-verified",
+        "checked_at_utc": "2026-11-29T12:16:05.218622+00:00",
+        "selected_cases": [
+          "cancel",
+          "resume"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 6,
+        "passed_count": 6,
+        "failures": []
+      }
+    ],
+    "approval_batches": [
+      {
+        "tool": "write_file",
+        "batch": "fixed-write-approval",
+        "checked_at_utc": "2026-11-29T12:13:39.866929+00:00",
+        "selected_cases": [
+          "approve",
+          "reject",
+          "timeout"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 9,
+        "passed_count": 9,
+        "failures": []
+      },
+      {
+        "tool": "delete_file",
+        "batch": "fixed-delete-approval",
+        "checked_at_utc": "2026-11-29T12:14:19.989611+00:00",
+        "selected_cases": [
+          "approve",
+          "reject",
+          "timeout"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 9,
+        "passed_count": 6,
+        "failures": [
+          {
+            "framework": "openJiuwen",
+            "case": "timeout",
+            "reason": "no ASK for RUN-1CD71CAEE23542287D71D55A; observed ['turn_failed']; outcome=worker_heartbeat_lost"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "timeout",
+            "reason": "no ASK for RUN-50ED16DBD70BA2A4A83E5C2E; observed ['turn_failed']; outcome=worker_heartbeat_lost"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "timeout",
+            "reason": "no ASK for RUN-0C96A0A6018F950F9C842107; observed ['turn_failed']; outcome=worker_heartbeat_lost"
+          }
+        ]
+      },
+      {
+        "tool": "delete_file",
+        "batch": "fixed-timeouts-verified",
+        "checked_at_utc": "2026-11-29T12:16:04.782730+00:00",
+        "selected_cases": [
+          "timeout"
+        ],
+        "frameworks": [
+          "openJiuwen",
+          "LangGraph",
+          "OpenAI Agents SDK"
+        ],
+        "selected_count": 3,
+        "passed_count": 3,
+        "failures": []
+      }
+    ],
+    "successful_cases_by_batch": [
+      {
+        "batch": "fixed-1",
+        "cases": [
+          {
+            "framework": "openJiuwen",
+            "case": "deny",
+            "run_id": "RUN-25FBC7D2D8F5B491C430EE5C"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "deny",
+            "run_id": "RUN-1623B0669D896B397492C79A"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "deny",
+            "run_id": "RUN-879BACC793C10B26D17D2FEE"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "failed",
+            "run_id": "RUN-1E2A8A72876446EB0A9CE5CB"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "failed",
+            "run_id": "RUN-5843F1DA7364758233A46BCA"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "failed",
+            "run_id": "RUN-6E86EFDF10A0A5D835072472"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "allow",
+            "run_id": "RUN-B27FB20087B0824D6BDD4BA9"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "allow",
+            "run_id": "RUN-0FA86BCAB38C226D76532022"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "allow",
+            "run_id": "RUN-9D5E08649CA81710FF2F2A8B"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "rewrite",
+            "run_id": "RUN-17C15297B0378B7029E26D73"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "rewrite",
+            "run_id": "RUN-B50779AB36363813782F0024"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "rewrite",
+            "run_id": "RUN-F699FA7FC61E4D3BFD0FF589"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "notice",
+            "run_id": "RUN-5F6A3DB263524260B5FD0FC6"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "notice",
+            "run_id": "RUN-73DB59B2D7954659F68D4E64"
+          }
+        ]
+      },
+      {
+        "batch": "fixed-2",
+        "cases": [
+          {
+            "framework": "openJiuwen",
+            "case": "rewrite",
+            "run_id": "RUN-90032144F88EBFD60E48D343"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "rewrite",
+            "run_id": "RUN-B0F5B246F886A5861EC62E13"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "rewrite",
+            "run_id": "RUN-78C3F4623ECD9B5CA1D8BC84"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "cancel",
+            "run_id": "RUN-4ACABADDCDAD2A709E9FDBDB"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "cancel",
+            "run_id": "RUN-DC4122FFB1E5EB26DCADA97D"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "cancel",
+            "run_id": "RUN-B2DB6391BC12006CB1874143"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "notice",
+            "run_id": "RUN-CAEDF549725945A4A3EBDD88"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "notice",
+            "run_id": "RUN-A3AE4F1752A5C821CF087CCC"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "notice",
+            "run_id": "RUN-9B82E518A520708A832F53B2"
+          }
+        ]
+      },
+      {
+        "batch": "fixed-resume",
+        "cases": [
+          {
+            "framework": "openJiuwen",
+            "case": "resume",
+            "run_id": "RUN-82F3C0CC7CA9AEF8DC22958D"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "resume",
+            "run_id": "RUN-FE17041A145DEB6EAA46022B"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "resume",
+            "run_id": "RUN-A310A198A809FD75E6FD644A"
+          }
+        ]
+      },
+      {
+        "batch": "fixed-complete",
+        "cases": [
+          {
+            "framework": "openJiuwen",
+            "case": "deny",
+            "run_id": "RUN-EC5997812ADF3FF48CFCC06B"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "deny",
+            "run_id": "RUN-F42EF04EFF4554DC29786BA9"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "deny",
+            "run_id": "RUN-0395203B03A2451A7134E4F4"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "failed",
+            "run_id": "RUN-C6E087F5F77D1D0DBD5EE4BE"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "failed",
+            "run_id": "RUN-4F01C689A14340DCB72FA286"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "failed",
+            "run_id": "RUN-64C9AE28C103FAF3199AB724"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "allow",
+            "run_id": "RUN-7EC510BF44E66BBE522BE604"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "allow",
+            "run_id": "RUN-8BB68EF84B6791A88B3987BA"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "allow",
+            "run_id": "RUN-319D542CFC2485A2043777AA"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "rewrite",
+            "run_id": "RUN-D4CB363789763137A51A9294"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "rewrite",
+            "run_id": "RUN-B8234A3E0A5E7903ADDD0355"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "rewrite",
+            "run_id": "RUN-C95A059135A77FECFFBFF56D"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "notice",
+            "run_id": "RUN-F672C93B127F3B2A7C48718E"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "notice",
+            "run_id": "RUN-C82A87AED690C66801AF3F22"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "notice",
+            "run_id": "RUN-EFADEFD3A6B062EE97EFAE15"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "cancel",
+            "run_id": "RUN-12385CEE0D59A6043B4E6793"
+          }
+        ]
+      },
+      {
+        "batch": "fixed-paused-verified",
+        "cases": [
+          {
+            "framework": "openJiuwen",
+            "case": "cancel",
+            "run_id": "RUN-C44808E798A30DE9F7701AB4"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "cancel",
+            "run_id": "RUN-181EE0F49135B3423D58352F"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "cancel",
+            "run_id": "RUN-A38B3C7CE43BBF9EAABA2BDB"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "resume",
+            "run_id": "RUN-CF7665988184F3368083841B"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "resume",
+            "run_id": "RUN-096ECAE6CB7BA04150D1DA6A"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "resume",
+            "run_id": "RUN-DD405CA8D0C17FFC422E5E6D"
+          }
+        ]
+      },
+      {
+        "batch": "fixed-write-approval",
+        "cases": [
+          {
+            "framework": "openJiuwen",
+            "case": "approve",
+            "run_id": "RUN-8A86B0DFD8E78CC9173FE536"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "approve",
+            "run_id": "RUN-735E3F3721B15F3C84EC1FA1"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "approve",
+            "run_id": "RUN-BDABE736D51EF18CAD7D424F"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "reject",
+            "run_id": "RUN-2AED077F2BAC3BE43D20B5C2"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "reject",
+            "run_id": "RUN-58E30610045B03896F51DBA8"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "reject",
+            "run_id": "RUN-5CB469B3DDE095EC06019584"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "timeout",
+            "run_id": "RUN-2DB82E95F1D944FAE86BF811"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "timeout",
+            "run_id": "RUN-A622A4F37E3196866EE8AC97"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "timeout",
+            "run_id": "RUN-4878EBC151018944493E8992"
+          }
+        ]
+      },
+      {
+        "batch": "fixed-delete-approval",
+        "cases": [
+          {
+            "framework": "openJiuwen",
+            "case": "approve",
+            "run_id": "RUN-B1BE4D113D79535B1B13CC20"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "approve",
+            "run_id": "RUN-7632F50C4AADCEF3A489AB3B"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "approve",
+            "run_id": "RUN-4827077CBCDD01BFB69368D1"
+          },
+          {
+            "framework": "openJiuwen",
+            "case": "reject",
+            "run_id": "RUN-AD0751BB875E9EB22CCFA618"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "reject",
+            "run_id": "RUN-05D071F35BF626DB4D59F978"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "reject",
+            "run_id": "RUN-60CCAD1F2B15DD05DABCDDF9"
+          }
+        ]
+      },
+      {
+        "batch": "fixed-timeouts-verified",
+        "cases": [
+          {
+            "framework": "openJiuwen",
+            "case": "timeout",
+            "run_id": "RUN-700FB830179B9DA61C399678"
+          },
+          {
+            "framework": "LangGraph",
+            "case": "timeout",
+            "run_id": "RUN-EDCE848B2C88B6EAF49DA482"
+          },
+          {
+            "framework": "OpenAI Agents SDK",
+            "case": "timeout",
+            "run_id": "RUN-367FF855F11958B384245D06"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "Several runs ended before a tool intent or approval. In the first deletion-timeout batch the service reported worker_heartbeat_lost for all three. Each new instance ran against new files; the verifier did not retry a tool in the same run."
+    ]
+  },
+  "sdk_concurrency": {
+    "scope": "Each real SDK adapter held ten native callbacks concurrently using the same model call ID, with fixed plans and test permits. External model and central service were not used in this probe.",
+    "frameworks": [
+      {
+        "framework": "openJiuwen",
+        "version": "0.1.20.post1",
+        "model_source": "fixed",
+        "permission_source": "test permit",
+        "simultaneous_native_callbacks": 10,
+        "independent_workspace_files": 10,
+        "records": [
+          {
+            "run_id": "run-0",
+            "turn_id": "turn-0",
+            "decision_id": "DEC-dafbe7cb729a721193cf8cb637488dc96548a32c306ec51b4f6f83e4b2ce64ad",
+            "input_digest": "sha256:4a25559b7719384b4d4ef2fdfc53551386c9bf326b4c37a752482e1de9f628ee"
+          },
+          {
+            "run_id": "run-1",
+            "turn_id": "turn-1",
+            "decision_id": "DEC-1579c2af3b4816528ee80d09be32a66a24738f4a0461d9443214414cd8c18d50",
+            "input_digest": "sha256:db15d172e718837d4277faef6653327c3d418504c18b222772626cc40c1e3307"
+          },
+          {
+            "run_id": "run-2",
+            "turn_id": "turn-2",
+            "decision_id": "DEC-c5bd4a1ef0f9cf4a436dae5204bf23242ae160b8496428e2075ca2961676e108",
+            "input_digest": "sha256:6db7d1abe3c024bd8a19688b4e78220ab239201b7a15232068a0c626cc7a8417"
+          },
+          {
+            "run_id": "run-3",
+            "turn_id": "turn-3",
+            "decision_id": "DEC-3c23732acc3ec3a84255000e1b22f83308cca68f5f00867c867518794d915030",
+            "input_digest": "sha256:72684cb85775bf6c06ee6890bd659e06ae520d5876395caf365106d160b7651b"
+          },
+          {
+            "run_id": "run-4",
+            "turn_id": "turn-4",
+            "decision_id": "DEC-f2aa576738890685df620fbc749bd1098139fa5a3c69705c6d231e6f9c30e02a",
+            "input_digest": "sha256:27984c3d8e49ce4be508edd29114fcca9c9be32b9956a9bfd1d99258f54b7cb9"
+          },
+          {
+            "run_id": "run-5",
+            "turn_id": "turn-5",
+            "decision_id": "DEC-446bb09a179437ded767699cc2692b44c8630755356d3554495a3d1b8e6d9922",
+            "input_digest": "sha256:b6679874dea2745e402d7de86d21acfa1e9a4286566378ddffa7b2a5d067dc7b"
+          },
+          {
+            "run_id": "run-6",
+            "turn_id": "turn-6",
+            "decision_id": "DEC-24ac4703a6334eb93915e11974cf022178f3b9c5bea8b6d9b05f251408f17c39",
+            "input_digest": "sha256:fedbeb86457b0085a52072a03827c6e6fc65545c161d8a90dcb6ea3975a8f5b3"
+          },
+          {
+            "run_id": "run-7",
+            "turn_id": "turn-7",
+            "decision_id": "DEC-a5751b7382bf54c08d4d55031a7f7409c7cf2a1b461a638f0f5fe3aa935b9b0a",
+            "input_digest": "sha256:c9f57a42b46e28a0837e50294cd0270a1ed6f7ecaa5582a9b2c08ba82de62663"
+          },
+          {
+            "run_id": "run-8",
+            "turn_id": "turn-8",
+            "decision_id": "DEC-8064b854e14b87b4586a5eafa8a2d28c051649d8c23d93c6c7f68f2e1b620ee2",
+            "input_digest": "sha256:6a521a04e778578429596d4909c98852b6630e3cc2621d3920448522511ba530"
+          },
+          {
+            "run_id": "run-9",
+            "turn_id": "turn-9",
+            "decision_id": "DEC-aa9e882e53cc2915d222ad30f4e0cd00a6c2519ab4ae675470d95db15f105fe5",
+            "input_digest": "sha256:f6c3cc050fb48534fe40b1e259e31c6ba3867e18e4d96e4a5bae1415ff8a3d84"
+          }
+        ]
+      },
+      {
+        "framework": "LangGraph",
+        "version": "1.2.22",
+        "model_source": "fixed",
+        "permission_source": "test permit",
+        "simultaneous_native_callbacks": 10,
+        "independent_workspace_files": 10,
+        "records": [
+          {
+            "run_id": "run-0",
+            "turn_id": "turn-0",
+            "decision_id": "DEC-0dcf745c9f1b95bc9ffd11ee006566917cc9d321a94e0f6b85f4c32f9f61190b",
+            "input_digest": "sha256:4a25559b7719384b4d4ef2fdfc53551386c9bf326b4c37a752482e1de9f628ee"
+          },
+          {
+            "run_id": "run-1",
+            "turn_id": "turn-1",
+            "decision_id": "DEC-afcd4efe4cdf990a97470528a36bda410bf9f5adcb58eb33778e771c1e8ce1df",
+            "input_digest": "sha256:db15d172e718837d4277faef6653327c3d418504c18b222772626cc40c1e3307"
+          },
+          {
+            "run_id": "run-2",
+            "turn_id": "turn-2",
+            "decision_id": "DEC-8ddacaebf42d5c0e66c42f34937f1188d370e2a80ff2618406c4a473874e7252",
+            "input_digest": "sha256:6db7d1abe3c024bd8a19688b4e78220ab239201b7a15232068a0c626cc7a8417"
+          },
+          {
+            "run_id": "run-3",
+            "turn_id": "turn-3",
+            "decision_id": "DEC-d584948138b6d853d490dc8b587a4cb40939b7fc631d23b81a8f878158ebdf42",
+            "input_digest": "sha256:72684cb85775bf6c06ee6890bd659e06ae520d5876395caf365106d160b7651b"
+          },
+          {
+            "run_id": "run-4",
+            "turn_id": "turn-4",
+            "decision_id": "DEC-698714a0b01fac59d9d9e98267e73a0f9fddbf8f887d8def263d3d2d3a973abd",
+            "input_digest": "sha256:27984c3d8e49ce4be508edd29114fcca9c9be32b9956a9bfd1d99258f54b7cb9"
+          },
+          {
+            "run_id": "run-5",
+            "turn_id": "turn-5",
+            "decision_id": "DEC-14067af9e9fb6337ee2a83f88c17c6eb4746a799f3189fc5c7b595f15560fd0a",
+            "input_digest": "sha256:b6679874dea2745e402d7de86d21acfa1e9a4286566378ddffa7b2a5d067dc7b"
+          },
+          {
+            "run_id": "run-6",
+            "turn_id": "turn-6",
+            "decision_id": "DEC-0988d126a527bc729cf8d57a2cd0777b72a262b6326f0c4517b5baf60da6a488",
+            "input_digest": "sha256:fedbeb86457b0085a52072a03827c6e6fc65545c161d8a90dcb6ea3975a8f5b3"
+          },
+          {
+            "run_id": "run-7",
+            "turn_id": "turn-7",
+            "decision_id": "DEC-10216807781b84a74d99535120cde531d38480ec2b319b509a75cda59153d93d",
+            "input_digest": "sha256:c9f57a42b46e28a0837e50294cd0270a1ed6f7ecaa5582a9b2c08ba82de62663"
+          },
+          {
+            "run_id": "run-8",
+            "turn_id": "turn-8",
+            "decision_id": "DEC-180c24bf213d7ef2bdc1b0091c273416941fa3e221fa147a1989be7d11154e68",
+            "input_digest": "sha256:6a521a04e778578429596d4909c98852b6630e3cc2621d3920448522511ba530"
+          },
+          {
+            "run_id": "run-9",
+            "turn_id": "turn-9",
+            "decision_id": "DEC-316907a875d5432962d6e93876994934a1426e67aee000076600d8900aeae7fa",
+            "input_digest": "sha256:f6c3cc050fb48534fe40b1e259e31c6ba3867e18e4d96e4a5bae1415ff8a3d84"
+          }
+        ]
+      },
+      {
+        "framework": "OpenAI Agents SDK",
+        "version": "0.25.0",
+        "model_source": "fixed",
+        "permission_source": "test permit",
+        "simultaneous_native_callbacks": 10,
+        "independent_workspace_files": 10,
+        "records": [
+          {
+            "run_id": "run-0",
+            "turn_id": "turn-0",
+            "decision_id": "DEC-2175aa7ba580240b5dcbf57d1655fdf83ba3f3feda851eb40d999932cf10ab4c",
+            "input_digest": "sha256:4a25559b7719384b4d4ef2fdfc53551386c9bf326b4c37a752482e1de9f628ee"
+          },
+          {
+            "run_id": "run-1",
+            "turn_id": "turn-1",
+            "decision_id": "DEC-bee6dd4e456135282b28d8715ed8e10d09430f9227cef4cf3a48de701872e231",
+            "input_digest": "sha256:db15d172e718837d4277faef6653327c3d418504c18b222772626cc40c1e3307"
+          },
+          {
+            "run_id": "run-2",
+            "turn_id": "turn-2",
+            "decision_id": "DEC-4a224278c84eef567a584d3f4e655d589896cece9fc134c88d03b57e3f0e65b1",
+            "input_digest": "sha256:6db7d1abe3c024bd8a19688b4e78220ab239201b7a15232068a0c626cc7a8417"
+          },
+          {
+            "run_id": "run-3",
+            "turn_id": "turn-3",
+            "decision_id": "DEC-a5ad79196510d3cfb9142443ee1a7e5cef46519e02d698c74b406dc2d2ecc236",
+            "input_digest": "sha256:72684cb85775bf6c06ee6890bd659e06ae520d5876395caf365106d160b7651b"
+          },
+          {
+            "run_id": "run-4",
+            "turn_id": "turn-4",
+            "decision_id": "DEC-601c1120fd86755261647b57bf8079e26f958fb17aff60a08b7de880ce0096dd",
+            "input_digest": "sha256:27984c3d8e49ce4be508edd29114fcca9c9be32b9956a9bfd1d99258f54b7cb9"
+          },
+          {
+            "run_id": "run-5",
+            "turn_id": "turn-5",
+            "decision_id": "DEC-dbe378a85a48b7eddcf243e766837cc5140dc48e2936b1374532ae073d2ec70c",
+            "input_digest": "sha256:b6679874dea2745e402d7de86d21acfa1e9a4286566378ddffa7b2a5d067dc7b"
+          },
+          {
+            "run_id": "run-6",
+            "turn_id": "turn-6",
+            "decision_id": "DEC-71e2d8329368c97274ddf6342bef259f5dcdda25b80609f4aa4670b103c95fe2",
+            "input_digest": "sha256:fedbeb86457b0085a52072a03827c6e6fc65545c161d8a90dcb6ea3975a8f5b3"
+          },
+          {
+            "run_id": "run-7",
+            "turn_id": "turn-7",
+            "decision_id": "DEC-6c72b67f392e7bf7bf93c527bb60222dbda06e97eebbe5a495bfd7efd53ae7f3",
+            "input_digest": "sha256:c9f57a42b46e28a0837e50294cd0270a1ed6f7ecaa5582a9b2c08ba82de62663"
+          },
+          {
+            "run_id": "run-8",
+            "turn_id": "turn-8",
+            "decision_id": "DEC-745491d3b381e54cd0deb7a1156fd92d52e0ea2442afbe6495987f9ea64bcf8f",
+            "input_digest": "sha256:6a521a04e778578429596d4909c98852b6630e3cc2621d3920448522511ba530"
+          },
+          {
+            "run_id": "run-9",
+            "turn_id": "turn-9",
+            "decision_id": "DEC-98c810275730c8607e23ae4b3480c133f6fd5c315950190d44edbfbdd14cdd5c",
+            "input_digest": "sha256:f6c3cc050fb48534fe40b1e259e31c6ba3867e18e4d96e4a5bae1415ff8a3d84"
+          }
+        ]
+      }
+    ]
+  },
+  "gate_benchmark": {
+    "case": "Default file_write/write_file, one thread, pure rule evaluation in ms",
+    "criterion_p95_ms_lt": 50,
+    "mode": "gate",
+    "environment": {
+      "platform": "Windows-11-10.0.26200-SP0",
+      "python": "3.12.14",
+      "cpu_count": 32,
+      "note": "本机顺序写入，单写者；不代表生产 Linux/容器指标"
+    },
+    "gate_ms": {
+      "samples": 2000,
+      "p50": 0.7113,
+      "p95": 0.7887,
+      "max": 1.3928
+    }
+  },
+  "local_regression": {
+    "python": "3.12.14",
+    "passed": 1202,
+    "skipped": 3,
+    "warnings": 14,
+    "failed": 0,
+    "skip_reasons": [
+      "one POSIX-only resource limit",
+      "two symlink tests lacking Windows privileges"
+    ],
+    "public_contract_endpoints": 36,
+    "byte_identical_generated_files": [
+      "events.md",
+      "events.schema.json",
+      "openapi-v27.json",
+      "reference.md"
+    ]
+  },
+  "related_online_approval_evidence": [
+    "b-demo-workers-20261126.json",
+    "b-delete-workers-20261129.json"
+  ],
+  "remaining": [
+    "Central recovery of newly queued turns before claim.",
+    "Decision-bound child creation under a worker identity.",
+    "Verification with a team-designated HTTPS test repository and external notification receiver.",
+    "Joint M5 shadow collection and human labeling."
+  ]
+}

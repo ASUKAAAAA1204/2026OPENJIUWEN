@@ -11,13 +11,13 @@
 |日期|是|YYYY-MM-DD|
 |耗时|是|大致（如 2h）|
 |内容|是|具体做了什么，**不超过 5 行**|
-|产出|是|文件路径 / 命令结果 |
-|阻塞|否|如果有，写清楚是什么 |
-|下一步|是|要做什么 |
+|产出|是|文件路径 / 命令结果|
+|阻塞|否|如果有，写清楚是什么|
+|下一步|是|要做什么|
 
 ## 总览
 
-```
+```text
 PRD 冻结 ✅ → 骨架搭建 ✅ → W0 Rail spike ○ → W1 端到端 Demo ○ → PPT ○ → 提交 ○
 ```
 
@@ -30,11 +30,13 @@ PRD 冻结 ✅ → 骨架搭建 ✅ → W0 Rail spike ○ → W1 端到端 Demo 
 **内容**：根据用户修正重写三份 PRD 的核心理解。原理解的根本偏差：把 ARS 当成链路上游步骤（实际是**两段 ARS 夹链路**）；把 Skill 当审计对象（实际是**审计原子对象=结论，Skill 是评分稳定单位**）。
 
 **产出**：
+
 - [PRD_主_保证账本v2.0_2026-10-29.md](file:///D:/CQUPT/self_file/competition/openjiuwen/docs/archive/PRD_主_保证账本v2.0_2026-10-29.md)（已归档） — §0.1 对象层级 / §0.3 时序图 / §3 用户锁定 / §5 核心概念 全部重写
 - [PRD_审计就绪度ARS_v1.0_2026-10-29.md](file:///D:/CQUPT/self_file/competition/openjiuwen/docs/archive/PRD_审计就绪度ARS_v1.0_2026-10-29.md)（已归档） — §0 加三元组+三段时序 / §4 拆 ARS_d/ARS_r 分段 / 附录 A 计算示例拆段
 - [PRD_可信可审计链路_v1.0_2026-10-29.md](file:///D:/CQUPT/self_file/competition/openjiuwen/docs/archive/PRD_可信可审计链路_v1.0_2026-10-29.md)（已归档） — §0 加交替关系图+每段审计对象表
 
 **关键修正**：
+
 1. ARS 真实坐标是 `f(skill_version, model, data_profile)`，报告必须带三元组
 2. ARS_d（L+C）跑之前就能出 → 设计闸；ARS_r（R+D+F）跑完证据后出 → 发布闸
 3. 主攻用户锁定"发布责任人"（只有他有"卡住"权力）
@@ -49,7 +51,8 @@ PRD 冻结 ✅ → 骨架搭建 ✅ → W0 Rail spike ○ → W1 端到端 Demo 
 **内容**：搭建项目骨架 + 跑通冒烟测试。严格按 PRD 冻结的结构。
 
 **产出**：
-```
+
+```text
 src/assurance_ledger/
   core/         → 9 个 pydantic 模型（types/claim/evidence/check/ars/cost/ledger_entry/rule/event）
   schemas/      → C1-C6 六个接口契约校验器 + 启动自检
@@ -64,6 +67,7 @@ docs/design/design_cheatsheet.md → 一页速查
 ```
 
 **冒烟测试结果**（全部通过）：
+
 - Claim locator 三级精确性判断 ✅
 - RuleCompiler 正确识别"合理地比较 PE 倍数"为 SUBJECTIVE_RULE ✅
 - CostCalculator: 500+300 tokens/1000 + 1200ms/1000 = 2.0 CU ✅
@@ -72,8 +76,9 @@ docs/design/design_cheatsheet.md → 一页速查
 - Ledger.verify() 哈希链校验 ✅
 
 **依赖锁定**（严格对齐 PRD §9）：
+
 | 依赖 | 许可证 | 引入方式 |
-|---|---|---|
+| --- | --- | --- |
 | pydantic ≥2.6 | MIT | 必需，核心模型基类 |
 | semgrep ≥1.80 | LGPL-2.1 | 可选，**CLI 子进程**（避开 LGPL 链接要求） |
 | Vue 3.4 + uPlot 1.6 | MIT | 前端框架 |
@@ -105,12 +110,14 @@ docs/design/design_cheatsheet.md → 一页速查
 **内容**：按《调整方案_目标与功能》把口径修正与抗博弈同步进三份 PRD，并统一人日。
 
 **产出**：
+
 - `prd/PRD_审计就绪度ARS_v1.0_2026-10-29.md` → v1.1：§4.2 五维定义重写、§4.3 新增 PARTIAL、§4.5 三条红线、§15 变更记录（ARS-9 抗博弈、ARS-10 口径版本）
 - `prd/PRD_可信可审计链路_v1.0_2026-10-29.md` → v1.1：§8 指标 +3、§9 人日 13→18、§12 变更记录（LocatorResolver、真 recompute、契约 C7、迁移清单）
 - `prd/PRD_主_保证账本v2.0_2026-10-29.md` → v2.1：目标 +G7/G8、功能 +ARS-9/10 +CH-11/12/13、指标 +M13–M16、人日 31→43、附录 E 变更记录
 - `应用实例清单_2026-10-30.md`：新增"质检口径 v1.1 补充"（Q1 回源解析率、Q2 PARTIAL、Q3 红队）
 
 **关键修正**：
+
 1. L 只认回源解析成功，不认声明精确
 2. R 只认独立 verifier 复算，不认"有证据"
 3. D 去硬编码、F 改 claim 级、样本不足出 PARTIAL
@@ -125,6 +132,7 @@ docs/design/design_cheatsheet.md → 一页速查
 **内容**：按《整改计划 v1.2》打通三条链——数字链（计数→比例→总分）、归因链（每一分钱对哪一维/哪条 claim）、状态链（两层 3+3 与优先级）。三份 PRD 同步 v2.2 / v1.2。
 
 **产出**：
+
 - `docs/prd/PRD_主_保证账本-v2.2.md` → v2.2：设计态只算 C；`n_claims/n_rules/n_checks = 20/10/14`；47→79；34 CU、0.95 分/CU；W0/W4/W5 与附录 E.2
 - `docs/prd/PRD_审计就绪度ARS-v1.2.md` → v1.2：§8 动作库（`rewrite_rule` 原地改写）、§9 报告规格、§11 20 人日、§14 计算示例 47→79、§15.2 抗博弈改绝对条数、§15.6 变更表
 - `docs/prd/PRD_可信可审计链路-v1.2.md` → v1.2：去 PDF、C1–C7 进主表、S1 新增 4 check + 12 fixture、S4 双跑一致供 D
@@ -132,6 +140,7 @@ docs/design/design_cheatsheet.md → 一页速查
 - 旧稿（docs/ 下 5 份）已移入 `docs/archive/`；三份现役 PRD 已按要求重命名
 
 **必须记下的更正（此前条目有不实陈述）**：
+
 1. "`pyproject.toml` 可 pip install -e ."——根目录**没有** `pyproject.toml`，只有 `docs/pyproject.toml` 且 build-backend 写错，当前不可安装；
 2. "冒烟测试全部通过"——`tests/` 为空目录，无测试文件；上面的冒烟结果来自临时脚本，未入库；
 3. "UI 已搭"——`ui/` 只有 `package.json`，`ui/src`、`ui/public` 为空；
@@ -146,6 +155,7 @@ docs/design/design_cheatsheet.md → 一页速查
 **内容**：打通 S1 装配、S4 判定、S5 账本、S6 决策、S7 治理，用 A 的 100 条真实证据跑通 replay、主 checker、独立 verifier、账本、闸门和只读 API，冻结 D 端消费的 JSON 契约。
 
 **产出**：
+
 - C 模块：`ledger/evaluator.py`、`checker.py`、`verifier.py`、`replay.py`、`ledger.py`、`debt_tracker.py`、`observation.py`、`contracts_c7.py`、`report.py`、`claim_map.py`、`canonical.py`、`integrity.py`、`pipeline.py`
 - 脚本：`scripts/assurance.py`（run/replay/check/verify-ledger/gate/export/serve，退出码 0/2/3/4/5）、`serve_api.py`、`verify_ledger.py`
 - 映射：`fixtures/a_100/claim-map-v1.json`，100 条，`<` 48 / `>` 46 / `==` 6，与方案 §4.1 一致
@@ -155,6 +165,7 @@ docs/design/design_cheatsheet.md → 一页速查
 - SBOM：`sbom.json`（CycloneDX 1.6，11 个组件）；`Makefile` 补齐 install/test/mypy/sbom/run/verify/api/curve
 
 **阻塞 / 边界**：
+
 - A 的 `fixtures/a_acceptance` 中 2 failed + 14 error 全部因 `openjiuwen` 需要 Python < 3.14，本机 3.14 无法安装；其余 A 测试 133 项通过
 - `ledger/resolver.py` 与 `ledger/packer.py` 的 mypy 告警属 A 文件，未改；C 模块 mypy 干净
 - core v0.2 与 C7 补丁待接口负责人批准；`schemas/contracts.py` 未改
@@ -170,6 +181,7 @@ docs/design/design_cheatsheet.md → 一页速查
 **内容**：接入 A 的读回值匹配、支持 A 的 `assurance-rule-binding-v1` 封装、把 C 的临时规则模板迁移到 B 的正式规则 ID，并并入 B 的 R2 交付文件。
 
 **产出**：
+
 - CH-L：`evaluator.resolve_all` 先做 C 的结构/公司/字段/主位置检查，再调用 A 的 `resolver.resolve_bytes` 核对读回值；只有两步都过才计 L 成功
 - CH-M4：`rule_from_payload` 和独立 `verifier` 识别 `assurance-rule-binding-v1`，只取已编译的 `b-cmp-v1` IR；最小证据为 source-snapshot、claim-inputs、rule
 - 映射：新增 `fixtures/a_100/claim-map-v2.json`，rule_id 改为 `b-pe-*-industry@1`，保留 `legacy_rule_id` 和 `migrated_from.digest`；v1 只读兼容，不静默改写
@@ -182,6 +194,7 @@ docs/design/design_cheatsheet.md → 一页速查
 **验证**：`tests/` 429 passed 1 skipped；全仓 604 passed 1 skipped；B 的 R2 测试 34 passed；100 条端到端 verified 100，ARS 100 分 A 档，L/R/D/F 全满，M6 100/100，M13 20/20，闸门 release，账本 102 条 PASS；B 用 v1/v2 映射各自复算均 `PASS`；CH-M4 删除测试 100/100 + binding 1/1
 
 **阻塞 / 边界**：
+
 - A 的 `fixtures/a_acceptance` 仍 2 failed + 14 error，全部因本机 Python 3.14 无法安装 `openjiuwen`，需在 3.10–3.13 复跑
 - `core/` v0.2 与 C7 补丁仍待接口负责人批准；`schemas/contracts.py` 未改
 - 独立 verifier 用 `Fraction` 精确比较，与 A 的 `1e-6` 相对容差是两套口径，边界数值不宣称等价
@@ -276,3 +289,93 @@ docs/design/design_cheatsheet.md → 一页速查
 **验证**：`docker compose build` 成功；`docker compose up -d` 后 app/web 均 healthy；8080 登录、运行列表、审计、债务、评估通过；Nginx `/healthz` 200、`/internal/` 404；容器内 `id` 为 `uid=10001(temis)`。演示数据由 `scripts/seed_demo.py` 写入，属合成样例，不计三框架或产品验收。
 
 **边界**：三框架真实适配未完成，镜像默认不启动 worker，`/readyz` 在无 worker 时为 503；独立容器 worker 的回环鉴权仍需单独设计。镜像构建与本地 Compose 验证已完成，未推送镜像仓库。
+
+---
+
+### 2026-11-26 后端完成度复评（backend@804904a）
+
+**内容**：拉取 main 最新提交（PR #14 三框架文件审批），按开发文档 M0–M6 退出条件重评；确认 9 次在线文件审批通过，同时明确生产适配器仍只覆盖 `write_file`，M5 硬门禁尚无证据。
+
+**产出**：[后端完成度审计与后续计划](../draft/TemisGuard-v2.7_后端完成度审计与后续计划_2026-11-26.md)；`tests/platform` 41 passed，全量 1039 passed / 2 failed / 14 errors（均为 `fixtures/a_acceptance` 既有基线）。
+
+**阻塞**：M2 缺 REWRITE、异常、取消、并发、恢复、委派与其余决策类；M5 的 shadow、红队、11 类覆盖、3 轮 + 2 次 resume 无记录。
+
+**下一步**：按计划批次 1 同步过时文档与锁文件，批次 2 把 M0 探针 S01–S12 折入生产适配器，批次 3 执行 M5 门禁取样。
+
+---
+
+### 2026-11-27 后端完善批次 1（backend 分支）
+
+**内容**：按[后端完成度审计与后续计划](../draft/TemisGuard-v2.7_后端完成度审计与后续计划_2026-11-26.md)完成批次 1：文档状态同步、框架锁文件、SQLite 独立校验入口、启动门控与只读降级、断言/恢复/示例测试。批次 2 在协议层推进：运行级父子委派、11 类决策覆盖报告、场景矩阵。
+
+**产出**：`verify_ledger.py --database`、`verify_decision_coverage.py`、`server.startup_wait_seconds`、`POST /runs/create.parent_run_id`、`requirements/m2-frameworks-py312.lock.txt`、`tests/platform` 新增 8 个测试文件、`tests/contracts/index.json`；同步 `CHANGELOG`、`BACKEND_v27_STATUS`、15 份前端契约状态行与 `B_DEMO_WORKERS`。
+
+**验证**：`tests/platform tests/contracts` 197 passed；全量 1068 passed / 3 failed / 14 errors，失败与错误均为既有基线（`fixtures/a_acceptance` 与 pytest 9 nodeid 差异）。`verify_ledger` 负例覆盖中间篡改、尾部截断、空库、缺库；示例脚本在真实 uvicorn 上跑通登录→审计→回放→导出。
+
+**边界**：三框架生产适配器仍只注册文件写入；REWRITE、异常、取消、并发、恢复、委派在线记录未取得，协议层测试不计三框架验收。服务端仍无取消端点。openJiuwen `0.1.20.post1` 制品获取方式未记录，干净环境不可复现。M5 硬门禁未开始。
+
+**下一步**：批次 2 把删除/命令/网络/Git/委派工具接入三个生产适配器并补在线矩阵；记录 openJiuwen 制品来源；批次 3 执行 shadow、红队、回放与导出独立复核。
+
+---
+
+### 2026-11-27 后端架构完善批次（backend 分支）
+
+**内容**：按[后端架构完善方案](../draft/开发文档/TemisGuard-v2.7_后端架构完善方案_2026-11-27.md)推进工作流 A、C、D：导出签名检查点、取消/停机/恢复时延、内部限流与 Git/命令资源边界。
+
+**产出**：`ledger/export_checkpoint.py`（清单签名与独立校验）、`GET /runs/{run_id}/exports/{export_id}/checkpoint`、导出响应头 `X-Export-Checkpoint-*`、`init_checkpoint_key.py`、`verify_export.py`、`backup_db.py` 默认签名、`verify_ledger.py --checkpoint`、`docs/deploy/BACKUP.md`；`POST /runs/{run_id}/cancel`、`GET /internal/v1/turns/{id}/control`、`turn_cancel_requested` 与 `turn_failed.outcome=cancelled`、停机收尾与 503 写保护；`api/limits.py`（1 MiB body、令牌桶、超时）、Gate Git 允许清单与命令 rlimit；迁移 v3（`exports.checkpoint_sha256`、`snapshots.storage`、取消状态）。
+
+**验证**：`tests/platform tests/contracts` 225 passed / 1 skipped；全量 1096 passed / 3 failed / 14 errors，失败与错误均为既有基线（缺 `openjiuwen` 与 pytest nodeid 差异）。新增测试覆盖检查点篡改/截断、无密钥显式不可用、越权、413/429、Git 允许清单、命令超时与 POSIX 资源限制、四类取消路径、停机标记与 55 秒恢复边界。
+
+**边界**：检查点只证明导出字节与签名时刻一致，私钥保管与离线留存由运维负责；Windows Job Object 不可用时标记 `command_limits=partial`，不宣称完整资源隔离。取消只保证“最多一次副作用”，未知结果进复核队列不重试。
+
+**下一步**：批次 2 可观测性（JSON 日志、指标、OTel）与投影重建/大快照落盘；批次 3 多工具适配器与三框架在线矩阵；随后 M5 验收运行器。
+
+### 2026-11-27 可观测性与快照落盘（backend 分支）
+
+**内容**：完成工作流 B（JSON 日志、Prometheus 指标、可选 OTel）与工作流 E.2（大快照落盘）。
+
+**产出**：`observability/{logging,metrics,otel}.py`、`GET /metrics`、九项指标与调用点埋点、`SnapshotStore(storage=inline|file)` 与相对路径落盘、导出/回放/决策日志统一按存储根读取；新增 `test_observability.py`、`test_snapshot_storage.py`。
+
+**验证**：`tests/platform tests/contracts` 235 passed / 1 skipped；指标标签只取有限枚举，OTel 关闭时导出字节不变；大快照缺失或摘要不符报错而非回退空值。
+
+**边界**：工作流 E.1 投影重建 CLI 未实现（`turns` 的 `request_id`/`request_hash` 无法只从事件还原，需要专门设计重放口径）；`worker_restarts_total` 仅在 supervisor 进程退出重启时累加。
+
+**下一步**：设计投影重建的重放口径后补 `scripts/rebuild_projections.py`；进入批次 3 多工具适配器与三框架在线矩阵。
+
+---
+
+### 2026-11-28 C 平台联调与口径修复
+
+**内容**：修正规则 MATCH 冒充事实复算与默认发布阈值；新发布评估不采信旧成功位/unknown 元数据。新增平台库/JSONL 离线评测，导出可选版本化事实上下文并纳入全字节签名；A/C 共用内容寻址路径保护，原 M1 CLI 增加自定义快照根目录与输入别名保护。
+
+**产出**：[联调与 A 配合边界](handoff/C_PLATFORM_PARITY_2026-11-28.md)、[实测证据](handoff/C_PLATFORM_PARITY_EVIDENCE_2026-11-28.json)，新增 58 项用例。
+
+**验证**：冻结核心 990 项，连续三轮均 987 passed / 3 登记 skipped / 0 failed / 0 errors；源码、用例和依赖一致。pip check、既有导出/签名兼容、公共契约生成一致性通过；本机 Python 3.14 结果与严格 3.12 CI 分开记录。
+
+**边界与下一步**：A 需确认导出可选字段契约、旧导出重导出、冻结历史的审计式修订、事件/投影重建来源和存储/密钥运维。C/D 孤儿分母展示契约仍需接线；本轮不计真实模型/三框架/M5 验收。
+
+### 2026-11-29 B 三框架受控文件删除
+
+在 `65be445` 上为 openJiuwen、LangGraph 和 OpenAI Agents SDK 接入 `delete_file`。三个 worker 在同一决策上核对模型选择、SDK 回调和发给中央审批的参数。原写入命令和公开 API 继续适用。
+
+三批真实联调覆盖 9 个不同组合。3 次批准实际删除文件，6 次拒绝或超时均保留原文件。9 次重新订阅事件均通过账本和文件复核。另用固定模型响应验证三个框架原有的写入和纯对话路径，共 6 项通过。Python 3.12 全仓回归 1190 项通过、3 项因平台条件跳过。首批有一次领取前失败，已保留记录及供 A 核对的独立复现步骤。[复验说明](handoff/B_DEMO_WORKERS.md) · [逐次证据](reviews/baseline/b-delete-workers-20261129.json)
+
+### 2026-11-29 B 三框架 M2 执行控制
+
+三个正式 worker 接入版本诊断、向部署人登记的地址发通知，以及向登记分支普通推送。Git 意图绑定源提交和目标，策略仅删除规则指定的参数并重新判定。运行中取消使用中央控制接口；通知或远端发布回执不确定时转为结果未知，worker 只可重传同一次执行的记账回执。
+
+DeepSeek 分批复验通过 21 个不同组合。每个框架均通过直接阻断、命令放行、Git 参数改写、审批后失败、批准通知和等待时取消，以及一次三段两续跑。另用固定响应验证每个 SDK 中 10 个真实并发回调的身份隔离。纯规则顺序测量 2,000 次写文件判定，P95 为 0.7887 ms。Python 3.12 全仓回归 1202 passed，3 skipped，14 warnings。36 个公共端点对应的四份生成契约与仓库逐字节一致。[复验命令与部署配置](handoff/B_DEMO_WORKERS.md) · [按框架的结果及失败批次](reviews/baseline/b-m2-workspace-controls-20261129.json)
+
+接续依赖包括中央服务领取前失联判定、worker 创建子运行的受权接口、团队指定的 HTTPS 测试远端，以及 B/C 的真实 shadow 采集与人工标注。本次程序化审批样本仅用于 M2。
+
+### 2026-11-29 B 弃用警告与 SDK 对照复验
+
+债务、决策和豁免记录使用显式 UTC 生成时间，沿用历史 JSON 时间格式。新增三项回归用例。按 v2.7 部署时继续安装官方 openJiuwen `0.1.20.post1`。它在全仓测试中触发 13 条弃用提醒，来自两处配置类、三个 ORM 装饰器和八次枚举字段生成。
+
+同一批 1,208 个测试在 Ubuntu 全部通过。Windows 通过 1,205 项，两项符号链接和一项 POSIX 内存限制由 Ubuntu 实测覆盖。单独构建的 SDK 补丁版 `0.1.20.post1+temis.1` 在两个系统的全部可执行测试中均通过“警告即错误”检查。是否启用补丁由团队决定；按 PRD 第 10.2 节完成正式评测后再更新发布基线。[补丁与复验步骤](../requirements/patches/openjiuwen-0.1.20.post1/README.md) · [双平台对照结果](reviews/baseline/b-sdk-warnings-20261129.json)
+
+### 2026-11-30 B 三框架演示原始证据
+
+用官方 openJiuwen、LangGraph 和 OpenAI Agents SDK 接入 DeepSeek，覆盖写入与删除的三种审批结果，以及七种执行控制场景。39 个不同组合均取得可离线核验的记录，共 45 个决策、237 条账本事件。首批 3 次 Git 请求在工具意图前结束，原始批次保留失败，新实例 3 次复跑通过。
+
+B 的验证脚本可以从现有授权接口带回原始事件和签名检查点。解压后可按运行和决策编号核对批准、拒绝、参数改写与续跑。Windows 官方依赖全仓 1,215 项通过、3 项平台跳过、13 条 SDK 弃用提醒。下一步等待 worker 子运行接口和团队授权的外部测试目标，M5 真实使用样本与人工标注由 B/C 协作。[复核步骤](handoff/B_DEMO_WORKERS.md) · [证据包](reviews/baseline/b-demo-signed-20261130.zip)

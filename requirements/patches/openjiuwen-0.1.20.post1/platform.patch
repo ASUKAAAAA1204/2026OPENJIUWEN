@@ -1,0 +1,181 @@
+--- a/src/assurance_ledger/adapters/file_turn.py
++++ b/src/assurance_ledger/adapters/file_turn.py
+@@ -14,6 +14,7 @@
+ from pydantic import ValidationError
+
+ from ..ledger.canonical import digest_json, parse_json
++from ..sdk_versions import sdk_version_matches
+ from ..rail.model_config import DeepSeekSettings, ModelConfigError, load_deepseek_settings
+ from .base import AdapterUnavailable, TurnHooks, TurnRequest, TurnResult
+ from .tools import CommandLimits, guarded_execute
+@@ -223,7 +224,7 @@
+
+ def configured(name: str, distribution: str, required: str, dispatch: Dispatch) -> FileAdapter:
+     version = metadata.version(distribution)
+-    if version != required:
++    if not sdk_version_matches(distribution, version, required):
+         raise AdapterUnavailable(f"{name} 需要 {required}，检测到 {version}")
+     root = os.environ.get("RUN_ROOT")
+     if not root or not Path(root).is_absolute() or not Path(root).is_dir():
+--- a/src/assurance_ledger/adapters/openjiuwen.py
++++ b/src/assurance_ledger/adapters/openjiuwen.py
+@@ -4,6 +4,7 @@
+ import json
+ from importlib.util import find_spec
+
++from ..sdk_versions import OPENJIUWEN_RELEASE
+ from .file_turn import Choose, FileHandlers, configured
+ from .workspace_tools import OPERATIONS
+
+@@ -63,4 +64,4 @@
+     if not sdk_installed():
+         return None
+     from openjiuwen.core.single_agent import ReActAgent  # noqa: F401
+-    return configured("openJiuwen", "openjiuwen", "0.1.20.post1", dispatch)
++    return configured("openJiuwen", "openjiuwen", OPENJIUWEN_RELEASE, dispatch)
+--- a/src/assurance_ledger/workers/registry.py
++++ b/src/assurance_ledger/workers/registry.py
+@@ -15,11 +15,12 @@
+
+ from ..config import FRAMEWORKS, PlatformConfig
+ from ..ledger.canonical import utc_iso
++from ..sdk_versions import OPENJIUWEN_RELEASE, sdk_version_matches
+
+ HEARTBEAT_UNHEALTHY_SECONDS = 15
+ # 恢复扫描 5 秒一次；55 秒判丢心跳，最坏标记时间落在 55–60 秒
+ HEARTBEAT_LOST_SECONDS = 55
+-OPENJIUWEN_LOCK = "0.1.20.post1"
++OPENJIUWEN_LOCK = OPENJIUWEN_RELEASE
+ WORKER_ID_PREFIX = "W"
+ _TOKEN_BYTES = 32
+
+@@ -54,7 +55,7 @@
+         raise WorkerError(f"未知框架：{framework}")
+     if not isinstance(version, str) or not version.strip():
+         raise WorkerError("版本必填")
+-    if framework == "openJiuwen" and version != OPENJIUWEN_LOCK:
++    if framework == "openJiuwen" and not sdk_version_matches("openjiuwen", version, OPENJIUWEN_LOCK):
+         raise WorkerError(f"openJiuwen 必须锁定 {OPENJIUWEN_LOCK}")
+     moment = now or datetime.now(timezone.utc)
+     worker_id = f"{WORKER_ID_PREFIX}-{_slug(framework)}-{secrets.token_hex(4)}"
+@@ -116,7 +117,7 @@
+         config_worker = configured.get(name)
+         if row is not None:
+             version = row["version"]
+-            if name == "openJiuwen" and version != OPENJIUWEN_LOCK:
++            if name == "openJiuwen" and not sdk_version_matches("openjiuwen", version, OPENJIUWEN_LOCK):
+                 states.append({
+                     "name": name, "version": version, "available": False,
+                     "reason": f"版本 {version} 与锁定 {OPENJIUWEN_LOCK} 不符",
+--- a/src/assurance_ledger/rail/local_spike.py
++++ b/src/assurance_ledger/rail/local_spike.py
+@@ -20,6 +20,7 @@
+ from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
+
+ from ..core.claim import Claim, Locator
++from ..sdk_versions import OPENJIUWEN_RELEASE, sdk_version_matches
+ from .collector import RailCollector
+ from .jiuwen_adapter import JiuwenCaptureRail
+ from .model_config import DeepSeekSettings
+@@ -117,7 +118,7 @@
+ async def _run_spike(source: Path, output_root: Path, *, company: str,
+                      settings: DeepSeekSettings | None) -> dict:
+     """一次运行一个目录；失败也导出已采集事件，且不会覆盖上次结果。"""
+-    if version("openjiuwen") != "0.1.20.post1":
++    if not sdk_version_matches("openjiuwen", version("openjiuwen"), OPENJIUWEN_RELEASE):
+         raise RuntimeError("此 spike 仅验证 openjiuwen==0.1.20.post1，请使用项目 spike 依赖")
+     run_id = "rail-" + uuid4().hex
+     run_dir = output_root.resolve() / run_id
+@@ -294,7 +295,7 @@
+         raise ValueError("公司列表必须非空且不能重复")
+     if not 1 <= concurrency <= 4:
+         raise ValueError("并行任务数必须在 1–4 之间")
+-    if version("openjiuwen") != "0.1.20.post1":
++    if not sdk_version_matches("openjiuwen", version("openjiuwen"), OPENJIUWEN_RELEASE):
+         raise RuntimeError("此验证仅支持 openjiuwen==0.1.20.post1")
+     run_id = "rail-" + uuid4().hex
+     run_dir = output_root.resolve() / run_id
+--- a/scripts/b_m2_fixture_worker.py
++++ b/scripts/b_m2_fixture_worker.py
+@@ -13,11 +13,12 @@
+ from assurance_ledger.adapters.workspace_tools import OPERATIONS, Destinations
+ from assurance_ledger.ledger.canonical import digest_json
+ from assurance_ledger.workers.main import run
++from assurance_ledger.sdk_versions import OPENJIUWEN_RELEASE, sdk_version_matches
+ from importlib.metadata import version
+
+
+ SDK = {
+-    "openJiuwen": ("openjiuwen", "openjiuwen", "0.1.20.post1"),
++    "openJiuwen": ("openjiuwen", "openjiuwen", OPENJIUWEN_RELEASE),
+     "LangGraph": ("langgraph", "langgraph", "1.2.22"),
+     "OpenAI Agents SDK": ("agents", "openai-agents", "0.25.0"),
+ }
+@@ -40,7 +41,8 @@
+
+ def fixture_adapter(framework):
+     module, distribution, required = SDK[framework]
+-    if version(distribution) != required:
++    installed = version(distribution)
++    if not sdk_version_matches(distribution, installed, required):
+         raise RuntimeError("fixture worker SDK version differs from lock")
+     root = Path(os.environ["RUN_ROOT"])
+     destinations = Destinations.from_env(os.environ, root)
+@@ -54,7 +56,7 @@
+         return ModelStep("fixture-plan-v1", "", "fixed_" + uuid.uuid4().hex, args, name)
+
+     native = importlib.import_module("assurance_ledger.adapters." + module)
+-    return FileAdapter(framework, required, root, plan, native.dispatch, destinations)
++    return FileAdapter(framework, installed, root, plan, native.dispatch, destinations)
+
+
+ if __name__ == "__main__":
+--- a/scripts/verify_b_sdk_isolation.py
++++ b/scripts/verify_b_sdk_isolation.py
+@@ -16,12 +16,14 @@
+ from assurance_ledger.adapters.base import IntentOutcome, TurnRequest
+ from assurance_ledger.adapters.file_turn import FileAdapter, ModelStep
+ from assurance_ledger.ledger.canonical import digest_json
++from assurance_ledger.sdk_versions import sdk_version_matches
+ from scripts.b_m2_fixture_worker import SDK
+
+
+ async def verify(framework, root):
+     module, dist, required = SDK[framework]
+-    if version(dist) != required:
++    installed = version(dist)
++    if not sdk_version_matches(dist, installed, required):
+         raise ValueError("SDK does not match lock")
+     size = 10
+     waiting = set()
+@@ -33,7 +35,7 @@
+         return ModelStep("fixture-plan-v1", "", "same_native_call_id",
+                          {"path": "receipt.txt", "content": task}, "write_file")
+
+-    adapter = FileAdapter(framework, required, root, choose,
++    adapter = FileAdapter(framework, installed, root, choose,
+                           importlib.import_module("assurance_ledger.adapters." + module).dispatch)
+
+     class Permit:
+@@ -82,7 +84,7 @@
+     await asyncio.wait_for(asyncio.gather(*(one(i) for i in range(size))), 90)
+     if len(records) != size or not ready.is_set() or adapter.active:
+         raise ValueError("incomplete concurrency check")
+-    return {"framework": framework, "version": required, "model_source": "fixed", "permission_source": "test permit",
++    return {"framework": framework, "version": installed, "model_source": "fixed", "permission_source": "test permit",
+             "simultaneous_native_callbacks": size, "independent_workspace_files": size,
+             "records": sorted(records.values(), key=lambda row: row["turn_id"])}
+
+--- /dev/null
++++ b/src/assurance_ledger/sdk_versions.py
+@@ -0,0 +1,10 @@
++"""SDK versions that retain compatibility with this platform release."""
++OPENJIUWEN_RELEASE = "0.1.20.post1"
++OPENJIUWEN_BACKPORT = "0.1.20.post1+temis.1"
++
++
++def sdk_version_matches(distribution: str, installed: str, required: str) -> bool:
++    if installed == required:
++        return True
++    return (distribution == "openjiuwen" and required == OPENJIUWEN_RELEASE
++            and installed == OPENJIUWEN_BACKPORT)

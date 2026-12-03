@@ -12,6 +12,8 @@ from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, Field
 
+from ._timestamps import utc_now_without_offset
+
 
 class CostBreakdown(BaseModel):
     """单次调用/检查的成本分解"""
@@ -61,4 +63,4 @@ class AcceptWithGrade(BaseModel):
     reason_code: str                  # BUDGET_EXHAUSTED / LOW_SEVERITY / DEFERRED / STRUCTURAL
     skipped_actions: list = Field(default_factory=list)
     budget_snapshot: dict = Field(default_factory=dict)
-    recorded_at: datetime = Field(default_factory=datetime.utcnow)
+    recorded_at: datetime = Field(default_factory=utc_now_without_offset)

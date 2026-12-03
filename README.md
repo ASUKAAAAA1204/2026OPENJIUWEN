@@ -20,7 +20,7 @@ TemisGuard 在智能体执行的关键节点采集事实，把事实固化成账
 ## 2. 核心能力
 
 | 能力 | 输入 | 输出 | 回答的问题 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Agent 行为可审计 | 工具调用前的意图、执行后的结果 | 只可追加的账本、内容指纹链、可独立复算的证据包 | 做了什么、依据是什么、结果是什么、有没有被改动过 |
 | 决策不确定性标记 | 账本内事实、策略表声明 | 三类标记、传播结果、不确定债务 | 证据是否足够、缺口在哪里、累计欠了多少 |
 
@@ -37,7 +37,7 @@ TemisGuard 在智能体执行的关键节点采集事实，把事实固化成账
 **三类标记。**
 
 | 标记 | 含义 |
-|---|---|
+| --- | --- |
 | `NO_EVIDENCE` | 决策缺少支撑证据 |
 | `SOURCE_CONFLICT` | 多个来源给出不一致的事实 |
 | `SPEC_MISMATCH` | 实际参数与策略表声明不一致 |
@@ -71,11 +71,12 @@ flowchart LR
 ## 5. 仓库现状
 
 | 项 | 状态 |
-|---|---|
+| --- | --- |
 | 产品规格 | v2.7 已冻结，16 页 PDF |
 | 后端代码 | 现有流水线沿用 ARS；B 已新增 `engine/v27/` 离线计算入口，输出标记、债务、8 项读数与 Skill 聚合 |
 | 运行文件评测 | 按新版分工由 C 提供 `scripts/c_v27_evaluate.py`，读取运行信息、事件流和证据内容，复用 v2.7 引擎输出标记、债务与八项读数 |
 | M1 账本评测 | C 新增 `scripts/c_v27_ledger_evaluate.py`，只读消费 A 的 SQLite/签名导出包；sidecar 提供分析上下文；不完整债务映射明确报告 |
+| 平台联调评测 | `scripts/c_v27_platform_evaluate.py` 消费平台库/JSONL，复算八项读数并核对导出绑定；规则 MATCH 不计事实复算成功；详见 [C 平台联调与 A 边界](docs/handoff/C_PLATFORM_PARITY_2026-11-28.md) |
 | 管理计算 | C 新增 `evaluation/management.py`，提供版本快照/比较、显式规则的发布评估、显式费率卡的债务估价；真实服务授权与发布另需接线 |
 | 债务模块 | B 的 v2.7 投影按 high/mid/low 加权、消解只追加；C 的 `ledger/debt_tracker.py` 仍为旧 CU 模型，持久化接线待联调 |
 | 后端平台 | `backend` 分支新增 FastAPI 中央服务、SQLite 主账本、单写者队列、本地账号/CSRF、审批、SSE、导出与接口文档；三框架真实 SDK 阻断适配仍待实现 |
@@ -88,7 +89,7 @@ flowchart LR
 仓库名与包名沿用早期名称 `assurance-ledger`，产品现名「天序明衡 TemisGuard」。规格与代码的差异集中在一处：
 
 | 项 | v2.7 规格 | 当前代码 |
-|---|---|---|
+| --- | --- | --- |
 | 审计对象 | 每个关键决策的意图与结果 | 每条 claim 与证据包 |
 | 核心读数 | 运行读数 8 项，含不确定债务 | B 离线入口已实现；现有流水线与 HTTP 接口仍为 ARS 五维评分 |
 | 债务定义 | 三类标记按 high 3 / mid 2 / low 1 加权 | B 投影已实现；C 的持久化债务接口仍按 CU 计量 |
@@ -143,7 +144,7 @@ python scripts/run_platform.py --config configs/platform.toml --no-workers
 - 公共接口文档：[reference.md](docs/api/generated/reference.md)、[OpenAPI](docs/api/generated/openapi-v27.json)、[SSE Schema](docs/api/generated/events.schema.json)
 - 平台测试：`python -m pytest -q tests/platform`
 - 接口文档生成：`python scripts/export_openapi.py`
-- 三框架真实适配器尚未实现；`--no-workers` 只启动中央，worker 显式不可用时不注册虚假能力。
+- openJiuwen、LangGraph 和 OpenAI Agents SDK 已接入受控工具。要在网页上实际申请和审批一次文件写入，请按[发布说明工作台示例](examples/openjiuwen-release-note/README.md)启动 openJiuwen worker。[三框架验证记录](docs/handoff/B_DEMO_WORKERS.md)
 
 跑一次真实运行（调用 DeepSeek，温度 0，读取 `fixtures/source/` 的行情快照，产出编译判定、日报、claim 与用量）：
 
@@ -220,7 +221,7 @@ fixtures/       行情快照与真实运行产物
 ## 10. 技术依赖
 
 | 依赖 | 性质 |
-|---|---|
+| --- | --- |
 | openJiuwen 0.1.20.post1 | 载体，唯一指定版本的硬依赖 |
 | 工具调用前钩子 / Hook 分发器 | 接入点，决定能采集到的字段 |
 | 追加写入数据库 | 账本介质，永久保留、不允许丢失 |

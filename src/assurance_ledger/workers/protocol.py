@@ -1,6 +1,7 @@
 """worker ↔ 中央内部 HTTP 客户端与 guarded_call 钩子"""
 from __future__ import annotations
 
+import asyncio
 import os
 import secrets
 from typing import Any
@@ -19,6 +20,10 @@ class CentralError(RuntimeError):
         self.message = message
 
 
+class TurnCancelled(RuntimeError):
+    """Central confirmed cancellation before this worker performed an operation."""
+
+
 class CentralClient:
     def __init__(self, base_url: str, *, token: str | None = None,
                  bootstrap_token: str | None = None,
@@ -27,7 +32,7 @@ class CentralClient:
         self.token = token
         self.bootstrap_token = bootstrap_token
         self._client = httpx.AsyncClient(
-            base_url=self.base_url, transport=transport,
+            base_url=self.base_url, transport=transport, trust_env=False,
             timeout=httpx.Timeout(timeout, connect=5.0))
 
     async def close(self) -> None:
@@ -111,6 +116,9 @@ class CentralClient:
             "GET", f"/internal/v1/approvals/{approval_id}/wait",
             params={"timeout": timeout})
 
+    async def control(self, turn_id: str, timeout: int = 5) -> dict:
+        return await self._request("GET", f"/internal/v1/turns/{turn_id}/control", params={"timeout": timeout})
+
     async def policies(self) -> dict:
         return await self._request("GET", "/internal/v1/policies/current")
 
@@ -123,6 +131,9 @@ class WorkerHooks(TurnHooks):
         self.run_id = run_id
         self.segment = segment
         self.turn_started_sent = False
+        self.intent_submitted = False
+        self.execution_granted = False
+        self.cancel_requested = False
 
     async def turn_started(self) -> None:
         if self.turn_started_sent:
@@ -144,6 +155,9 @@ class WorkerHooks(TurnHooks):
     async def guarded_call(self, tool_name: str, args: dict[str, Any],
                            decision_class: str,
                            decision_id: str | None = None) -> IntentOutcome:
+        if self.cancel_requested:
+            raise TurnCancelled()
+        self.intent_submitted = True
         decision = decision_id or "DEC-" + secrets.token_hex(8).upper()
         response = await self.client.intent({
             "turn_id": self.turn_id, "decision_id": decision,
@@ -169,6 +183,9 @@ class WorkerHooks(TurnHooks):
                     raise CentralError(409, "APPROVAL_BINDING", "审批回执归属或参数不匹配")
                 if result.get("status") != "pending":
                     break
+            if result.get("status") == "cancelled":
+                self.cancel_requested = True
+                raise TurnCancelled()
             answer = approval.get("response") or {}
             if (result.get("status") != "approved" or result.get("execute") is not True
                     or answer.get("approve_result") != "approve" or answer.get("approved_args_digest") != digest):
@@ -176,25 +193,43 @@ class WorkerHooks(TurnHooks):
         elif response.get("execute") is True and gate in ("ALLOW", "REWRITE", "NONE"):
             if gate == "REWRITE":
                 effective = response.get("args")
+                # The contract leaves args_after null when revalidation retains the original bytes.
+                expected = response.get("args_after")
+                if expected is None:
+                    expected = digest
                 if (response.get("final_gate") != "ALLOW" or not isinstance(effective, dict)
-                        or digest_json(effective) != response.get("args_after")):
+                        or digest_json(effective) != expected):
                     raise CentralError(409, "REWRITE_BINDING", "改写参数与复判回执不一致")
             elif response.get("final_gate") != gate:
                 raise CentralError(409, "INTENT_BINDING", "最终判定与原始判定不一致")
         else:
             raise Denied(decision, response.get("gate_reason") or "Gate 拒绝执行")
-        return IntentOutcome(decision, attempt, gate, True, effective, approval_id, digest)
+        self.execution_granted = True
+        return IntentOutcome(decision, attempt, gate, True, effective, approval_id, digest_json(effective))
 
     async def report_result(self, decision_id: str, attempt_id: str,
                             status: str, summary: str,
                             evidence: dict[str, Any] | None = None,
                             output: Any = None) -> dict:
-        return await self.client.result(decision_id, {
+        payload = {
             "attempt_id": attempt_id, "status": status, "summary": summary,
-            "evidence": evidence, "output": output})
+            "evidence": evidence, "output": output}
+        # The existing result endpoint is idempotent on decision/attempt. Never repeat the tool.
+        for attempt in range(3):
+            try:
+                receipt = await self.client.result(decision_id, payload)
+            except (httpx.TransportError, CentralError) as exc:
+                if attempt == 2 or (isinstance(exc, CentralError) and exc.status < 500):
+                    raise
+                await asyncio.sleep(0.2 * (attempt + 1))
+                continue
+            if receipt.get("decision_id") != decision_id or receipt.get("status") != status:
+                raise CentralError(409, "RESULT_BINDING", "结果回执与本次提交不一致")
+            return receipt
+        raise AssertionError("unreachable")
 
     def check_cancel(self) -> bool:
-        return False
+        return self.cancel_requested
 
 
 def load_settings() -> dict[str, str]:

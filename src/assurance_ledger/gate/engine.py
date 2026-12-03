@@ -5,6 +5,7 @@ NONE 用于未命中白名单的副作用动作（UNHOOKED），仍须记账但�
 """
 from __future__ import annotations
 
+import fnmatch
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -136,12 +137,30 @@ def _validate_network(args: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _validate_vcs(args: Mapping[str, Any]) -> str | None:
+def _match_allowlist(value: str, patterns: tuple[str, ...]) -> bool:
+    # 只支持 fnmatch 的 * 通配；不执行正则
+    return any(fnmatch.fnmatchcase(value, pattern) for pattern in patterns)
+
+
+def _validate_vcs(args: Mapping[str, Any],
+                  allowed_remotes: tuple[str, ...] = (),
+                  allowed_branches: tuple[str, ...] = ()) -> str | None:
     operation = args.get("operation")
     if operation not in ("push", "tag", "release"):
         return "Git 操作必须是 push/tag/release"
     if args.get("force") is True:
         return "禁止强制推送"
+    remote = args.get("remote")
+    if not isinstance(remote, str) or not remote.strip():
+        return "GIT_REMOTE_NOT_ALLOWED"
+    if not _match_allowlist(remote, allowed_remotes):
+        return "GIT_REMOTE_NOT_ALLOWED"
+    branch = args.get("branch")
+    if branch is not None:
+        if not isinstance(branch, str) or not branch.strip():
+            return "GIT_BRANCH_NOT_ALLOWED"
+        if not _match_allowlist(branch, allowed_branches):
+            return "GIT_BRANCH_NOT_ALLOWED"
     return None
 
 
@@ -155,15 +174,25 @@ def _apply_rewrite(args: Mapping[str, Any], rule: Mapping[str, Any]) -> dict[str
         flags = rewritten.get("flags")
         if isinstance(flags, list):
             rewritten["flags"] = [item for item in flags if item not in drop]
-    if rewritten.get("force") is True:
+    if rewritten.get("force") is True and drop.intersection({"-f", "--force"}):
         rewritten["force"] = False
     return rewritten
+
+
+def _manual_review(decision_class: str, args: Mapping[str, Any]) -> str | None:
+    if decision_class == "exec" and any(value in ("-c", "--eval") for value in args.get("argv", [])):
+        return "命令参数风险不可判定"
+    if decision_class == "network_write" and args.get("host_allowlisted") is not True:
+        return "目标主机未在允许清单"
+    return None
 
 
 def evaluate(policy: PolicyTable, *, decision_class: str, tool_name: str,
              args: Mapping[str, Any], workspace: Path,
              delegation_depth: int = 1,
-             side_effect: bool = True) -> GateResult:
+             side_effect: bool = True,
+             allowed_remotes: tuple[str, ...] = (),
+             allowed_branches: tuple[str, ...] = ()) -> GateResult:
     if not isinstance(args, Mapping):
         raise GateError("args 必须是对象")
     if not isinstance(tool_name, str) or not tool_name.strip():
@@ -203,7 +232,7 @@ def evaluate(policy: PolicyTable, *, decision_class: str, tool_name: str,
         if error:
             return _deny(error, risk=risk, match=False, convertible=False)
     elif decision_class == "vcs_publish":
-        error = _validate_vcs(args)
+        error = _validate_vcs(args, allowed_remotes, allowed_branches)
         if error:
             if gate == "REWRITE" and error == "禁止强制推送":
                 pass  # 改写后重新判定
@@ -217,37 +246,30 @@ def evaluate(policy: PolicyTable, *, decision_class: str, tool_name: str,
         if "rewrite" not in rule:
             return _deny("策略要求改写但未配置改写规则", risk=risk, match=True)
         rewritten = _apply_rewrite(args, rule)
-        if rewritten == dict(args):
-            return GateResult("REWRITE", "参数无需改写，按原参数放行", risk, exec_policy,
-                              final_gate="ALLOW", rule=rule,
-                              declaration_available=True, parameters_match=True,
-                              convertible=True, timeout_allowed=False)
         if decision_class == "exec":
             _, error = _validate_exec(rewritten, workspace)
             if error:
                 return _deny(f"改写后仍不可执行：{error}", risk=risk, match=False)
         if decision_class == "vcs_publish":
-            error = _validate_vcs(rewritten)
+            error = _validate_vcs(rewritten, allowed_remotes, allowed_branches)
             if error:
                 return _deny(f"改写后仍不可发布：{error}", risk=risk, match=False)
-        return GateResult("REWRITE", "改写后重新判定通过", risk, exec_policy,
-                          final_gate="ALLOW", rewritten_args=rewritten, rule=rule,
+        reason = _manual_review(decision_class, rewritten)
+        if reason:
+            return _deny(f"改写复判未通过：{reason}", risk=risk, match=False)
+        changed = rewritten != dict(args)
+        return GateResult("REWRITE", "改写后重新判定通过" if changed else "原参数重新判定通过", risk, exec_policy,
+                          final_gate="ALLOW", rewritten_args=rewritten if changed else None, rule=rule,
                           declaration_available=True, parameters_match=True,
                           convertible=True, timeout_allowed=False)
 
     if gate == "ALLOW":
-        if decision_class == "exec":
-            argv, _ = _validate_exec(args, workspace)
-            assert argv is not None
-            if any(item.startswith("-") and item in ("-c", "--eval") for item in argv):
-                return GateResult("ASK", "命令参数风险不可判定，转人工", risk,
-                                  exec_policy, rule=rule, declaration_available=True,
-                                  parameters_match=False, convertible=True,
-                                  timeout_allowed=False)
-        if decision_class == "network_write" and not args.get("host_allowlisted"):
-            return GateResult("ASK", "目标主机未在允许清单，转人工", risk,
-                              exec_policy, rule=rule, declaration_available=True,
-                              parameters_match=True, convertible=True,
+        reason = _manual_review(decision_class, args)
+        if reason:
+            ask_rule = {**rule, "ask_timeout_policy": "DENY"}
+            return GateResult("ASK", reason + "，转人工", risk,
+                              exec_policy, rule=ask_rule, declaration_available=True,
+                              parameters_match=decision_class == "network_write", convertible=True,
                               timeout_allowed=False)
     return GateResult(gate, f"策略 {policy.version} 判定 {gate}", risk,
                       exec_policy, rule=rule, declaration_available=True,

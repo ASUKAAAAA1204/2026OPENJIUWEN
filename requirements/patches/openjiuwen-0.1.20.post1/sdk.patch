@@ -1,0 +1,101 @@
+--- a/openjiuwen/core/common/clients/connector_pool.py
++++ b/openjiuwen/core/common/clients/connector_pool.py
+@@ -7,7 +7,7 @@
+ import hashlib
+
+ from aiohttp import TCPConnector
+-from pydantic import BaseModel, field_validator, Field
++from pydantic import BaseModel, ConfigDict, field_validator, Field
+
+ from openjiuwen.core.common.logging import logger
+ from openjiuwen.core.common.clients.ref_counted import RefCountedResource
+@@ -98,10 +98,7 @@
+         md5_hash = hashlib.md5(key_str.encode()).hexdigest()
+         return md5_hash
+
+-    class Config:
+-        """Pydantic model configuration."""
+-        frozen = True  # Make configuration immutable, suitable for use as a key
+-        extra = 'forbid'  # Forbid extra fields
++    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+ class ConnectorPool(RefCountedResource):
+--- a/openjiuwen/core/common/clients/http_client.py
++++ b/openjiuwen/core/common/clients/http_client.py
+@@ -8,7 +8,7 @@
+
+ import aiohttp
+ from aiohttp import ClientSession
+-from pydantic import BaseModel, Field
++from pydantic import BaseModel, ConfigDict, Field
+
+ from openjiuwen.core.common.clients import get_connector_pool_manager
+ from openjiuwen.core.common.clients.ref_counted import BaseRefResourceMgr, RefCountedResource
+@@ -124,10 +124,7 @@
+
+         return key_str
+
+-    class Config:
+-        """Pydantic model configuration."""
+-        arbitrary_types_allowed = True  # Allow types like aiohttp.BasicAuth for auth field
+-        extra = "forbid"  # Forbid extra fields not defined in the model
++    model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
+
+
+ class HttpSession(RefCountedResource):
+--- a/openjiuwen/core/common/utils/schema_utils.py
++++ b/openjiuwen/core/common/utils/schema_utils.py
+@@ -455,7 +455,7 @@
+
+         # Enum support
+         if "enum" in schema:
+-            field_kwargs["enum"] = schema["enum"]
++            field_kwargs["json_schema_extra"] = {"enum": schema["enum"]}
+
+         return Field(**field_kwargs)
+
+--- a/openjiuwen/core/memory/manage/mem_model/db_model.py
++++ b/openjiuwen/core/memory/manage/mem_model/db_model.py
+@@ -1,7 +1,7 @@
+ # coding: utf-8
+ # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ from sqlalchemy import inspect, Column, String, insert, delete
+-from sqlalchemy.orm import declarative_mixin, declarative_base
++from sqlalchemy.orm import declarative_base
+ from openjiuwen.core.common.logging import memory_logger
+ from openjiuwen.core.foundation.store.base_db_store import BaseDbStore
+ from openjiuwen.core.memory.migration.migration_plan import sql_registry
+@@ -10,7 +10,6 @@
+ Base = declarative_base()
+
+
+-@declarative_mixin
+ class MessageMixin:
+     message_id = Column(String(64), primary_key=True)
+     user_id = Column(String(64), nullable=False)
+@@ -21,13 +20,11 @@
+     timestamp = Column(String(32), nullable=True)
+
+
+-@declarative_mixin
+ class ScopeUserMixin:
+     user_id = Column(String(64), nullable=False, primary_key=True)
+     scope_id = Column(String(64), nullable=False, primary_key=True)
+
+
+-@declarative_mixin
+ class MemoryMetaMixin:
+     table_name = Column(String(64), nullable=False, primary_key=True)
+     schema_version = Column(String(64), nullable=False)
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -4,7 +4,7 @@
+
+ [project]
+ name = "openjiuwen"
+-version = "0.1.20.post1"
++version = "0.1.20.post1+temis.1"
+ description = "openJiuwen agent-core is a feature-rich AI agent SDK for developing, running, tuning, and improving your AI agents."
+ readme = "README.md"
+ requires-python = ">=3.11,<3.14"

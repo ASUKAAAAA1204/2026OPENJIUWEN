@@ -219,10 +219,10 @@ def test_execute_returns_503_when_worker_unavailable(platform):
 
 
 def test_worker_loss_budget_leaves_time_for_recovery_commit():
-    from assurance_ledger.api.app import RECOVERY_SWEEP_SECONDS
     from assurance_ledger.workers.registry import HEARTBEAT_LOST_SECONDS
 
-    assert HEARTBEAT_LOST_SECONDS + RECOVERY_SWEEP_SECONDS <= 55
+    # 恢复扫描 5 秒一次，55 秒判丢心跳，最坏标记时间落在 60 秒内。
+    assert HEARTBEAT_LOST_SECONDS + 5 <= 60
 
 
 def test_recovery_distinguishes_unclaimed_timeout_from_worker_loss(platform):

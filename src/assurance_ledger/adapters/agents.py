@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from importlib.util import find_spec
 
-from .file_turn import TOOL, Choose, Write, configured
+from .file_turn import Choose, FileHandlers, configured
 
 UNAVAILABLE_REASON = "OpenAI Agents SDK 未安装"
 
@@ -13,7 +13,7 @@ def sdk_installed() -> bool:
     return find_spec("agents") is not None
 
 
-async def dispatch(turn_id: str, choose: Choose, write: Write):
+async def dispatch(turn_id: str, choose: Choose, handlers: FileHandlers):
     from agents import Agent, Model, ModelResponse, RunConfig, Runner, Usage, function_tool
     from openai.types.responses import ResponseFunctionToolCall, ResponseOutputMessage, ResponseOutputText
 
@@ -24,15 +24,16 @@ async def dispatch(turn_id: str, choose: Choose, write: Write):
                 output = ResponseOutputMessage(id=turn_id, role="assistant", type="message", status="completed",
                                                content=[ResponseOutputText(text=step.text, annotations=[], type="output_text")])
             else:
-                output = ResponseFunctionToolCall(call_id=step.call_id, name=TOOL, type="function_call",
+                output = ResponseFunctionToolCall(call_id=step.call_id, name=step.tool_name, type="function_call",
                                                   arguments=json.dumps(step.arguments, ensure_ascii=False))
             return ModelResponse(output=[output], usage=Usage(), response_id=None)
 
         def stream_response(self, *args, **kwargs):
             raise NotImplementedError("This worker uses Runner.run")
 
-    registered = function_tool(name_override=TOOL, failure_error_function=None)(write)
-    agent = Agent(name="workspace_file_agent", model=TurnModel(), tools=[registered],
+    registered = [function_tool(name_override=name, failure_error_function=None)(handler)
+                  for name, handler in handlers.items()]
+    agent = Agent(name="workspace_agent", model=TurnModel(), tools=registered,
                   tool_use_behavior="stop_on_first_tool")
     result = await Runner.run(agent, input="Process the current task.", max_turns=2,
                               run_config=RunConfig(tracing_disabled=True))

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from importlib.util import find_spec
 
-from .file_turn import TOOL, Choose, Write, configured
+from .file_turn import Choose, FileHandlers, configured
 
 UNAVAILABLE_REASON = "LangGraph SDK 未安装"
 
@@ -12,7 +12,7 @@ def sdk_installed() -> bool:
     return find_spec("langgraph") is not None
 
 
-async def dispatch(turn_id: str, choose: Choose, write: Write):
+async def dispatch(turn_id: str, choose: Choose, handlers: FileHandlers):
     from langchain_core.messages import AIMessage, ToolMessage
     from langchain_core.tools import tool
     from langgraph.graph import END, START, MessagesState, StateGraph
@@ -21,7 +21,7 @@ async def dispatch(turn_id: str, choose: Choose, write: Write):
     async def model_node(state):
         step = await choose()
         calls = [] if step.call_id is None else [{"id": step.call_id, "type": "tool_call",
-                                                 "name": TOOL, "args": step.arguments}]
+                                                 "name": step.tool_name, "args": step.arguments}]
         return {"messages": [AIMessage(content=step.text, tool_calls=calls)]}
 
     def next_node(state):
@@ -29,17 +29,18 @@ async def dispatch(turn_id: str, choose: Choose, write: Write):
 
     graph = StateGraph(MessagesState)
     graph.add_node("model", model_node)
-    graph.add_node("tools", ToolNode([tool(TOOL)(write)], handle_tool_errors=False))
+    registered = [tool(name)(handler) for name, handler in handlers.items()]
+    graph.add_node("tools", ToolNode(registered, handle_tool_errors=False))
     graph.add_edge(START, "model")
     graph.add_conditional_edges("model", next_node, ["tools", END])
     graph.add_edge("tools", END)
     result = await graph.compile().ainvoke({"messages": []}, {"configurable": {"thread_id": turn_id}})
     last = result["messages"][-1]
-    if isinstance(last, ToolMessage) and last.name == TOOL and last.status == "success":
+    if isinstance(last, ToolMessage) and last.name in handlers and last.status == "success":
         return last.tool_call_id, last.content
     if isinstance(last, AIMessage) and not last.tool_calls:
         return None, last.content
-    raise RuntimeError("LangGraph 没有返回预期的文件工具回执")
+    raise RuntimeError("LangGraph 没有返回预期的工作区工具回执")
 
 
 def create_adapter():
