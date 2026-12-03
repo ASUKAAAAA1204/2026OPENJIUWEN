@@ -51,6 +51,8 @@ npm.cmd --prefix ui run build
 
 ## 核对自己这一次的签名账本
 
+“本轮完成”表示一次工具操作已结束。要把整项任务计入版本统计，需要在批准、拒绝或超时后核对文件，确认没有待处理操作，再展开“运行生命周期与操作”。点“重新读取生命周期”，核对运行编号、段号和状态，填写关闭原因、勾选确认并点“关闭运行”。关闭后账本只读。若页面提示修订已变化，先刷新运行账本再核对。结果未知时先交由授权人员复核。
+
 在运行详情展开“授权导出 JSONL”，勾选确认、点“申请账本导出”。浏览器会下载账本。该次导出的原始文件和签名保存在实例的 `outputs/<运行编号>/`。下面用浏览器下载件的摘要定位同一份原件，`$run` 与 `$download` 替换为自己的值。
 
 ```powershell
@@ -59,7 +61,7 @@ $download = 'C:/你的下载目录/实际下载的账本文件.jsonl'
 $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $download).Hash.ToLowerInvariant()
 $export = Join-Path $instance "outputs/$run/export-$($sha.Substring(0,16)).jsonl"
 $key = Join-Path $instance 'data/keys/checkpoint-public.pem'
-& $central scripts/verify_b_release_note.py verify $export --public-key $key --run-id $run --file-name $name --content $body --expect approve --workspace $workspace
+& $central scripts/verify_b_release_note.py verify $export --public-key $key --run-id $run --file-name $name --content $body --expect approve --workspace $workspace --require-closed
 ```
 
 拒绝样例使用对应的运行编号、文件名、下载件和 `--expect reject`。如果让审批到期，使用 `--expect timeout`，验签会额外核对处置者为系统。批准时应看到 `execution_count=1` 和 `disk_observation=matches_utf8_bytes`。拒绝或超时时应看到 `execution_count=0` 和 `disk_observation=absent`。复制 JSONL 和同名 `.checkpoint.json` 到另一台电脑，使用事先留存的可信公钥、省略 `--workspace`，也能离线核对审批和执行记录。此时文件现状显示为 `not_checked`。对外分发用公钥及脱敏导出。私钥、数据库、登录密码、模型密钥留在实例所在机器。
@@ -90,7 +92,53 @@ node scripts/verify_b_release_browser.mjs --workspace $workspace --case approve 
 
 每次输出 `browser.json`、`events.jsonl` 和签名侧车。可从 `browser.json` 读取文件名、完整正文和运行编号，再按上文独立验签。使用自定义端口时，额外传入 `--url http://127.0.0.1:端口`。
 
-## 已有实测可以断网复核
+## 三个框架各跑一次批准、拒绝和超时
+
+先完成上面的账号准备。另建一个 Python 3.12 环境，安装另外两个 SDK，再用下面的命令启动同一实例。三个框架都使用本机配置的 DeepSeek 服务。
+
+```powershell
+py -3.12 -m venv .venv-b-frameworks
+$other = (Resolve-Path .venv-b-frameworks/Scripts/python.exe).Path
+& $other -m pip install -r requirements/m2-frameworks-py312.lock.txt
+& $central scripts/b_release_workbench.py serve --openjiuwen-python $jiuwen --frameworks-python $other --env-file .env
+```
+
+三个框架均可选后，在另一个已经设置好两名演示账号密码的窗口执行。每个新目录对应一个新任务，共 9 笔在线任务。审批超时由服务端自行处置。加 `--close` 会让浏览器核对文件后关闭任务，获取正式读数再下载账本。省略该选项时，只导出当时的记录。
+
+```powershell
+$central = (Resolve-Path .venv-b-central/Scripts/python.exe).Path
+$instance = (Resolve-Path outputs/b-release-workbench).Path
+$workspace = Join-Path $instance 'workspaces/workspace'
+$key = Join-Path $instance 'data/keys/checkpoint-public.pem'
+$matrix = (New-Item -ItemType Directory outputs/browser-nine -ErrorAction Stop).FullName
+foreach ($sdk in 'jiuwen','graph','agents') {
+    foreach ($case in 'approve','reject','timeout') {
+        node scripts/verify_b_release_browser.mjs --framework $sdk --case $case --close --requester release-author --workspace $workspace --output "$matrix/$sdk-$case" --channel msedge
+        if ($LASTEXITCODE -ne 0) { throw "请查看 $sdk-$case 的运行和文件，确认结果后再继续。" }
+    }
+}
+& $central scripts/verify_b_release_matrix.py $matrix --public-key $key --database "$instance/data/platform.db" --workspace $workspace
+```
+
+单笔验签也支持 `--framework graph` 和 `--framework agents`。整批检查要求三个框架各有三笔不同的运行，批准和拒绝来自独立评审账号，超时由系统记录。每笔核对签名、审批参数、实际文件和 8 项正式读数。直接验自己刚下载的原件时，使用生成账本的同一版平台代码。
+
+## 离线核对 12 月 3 日关闭后的读数
+
+[下载本轮证据](../../docs/reviews/baseline/b-closed-workbench-20261203.zip)。下面的命令在合并了 PR #21 的主分支或含 PR #20 的联合版本上都可执行，只需中央服务的 Python 环境。先核对包的 SHA-256，再解压到新目录。
+
+```powershell
+$archive = 'docs/reviews/baseline/b-closed-workbench-20261203.zip'
+if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e25d17b78c04c68e651be702ac03b661e7bdad3c40dca9d32ee8f137643f74e4') { throw '证据包摘要不符' }
+Expand-Archive $archive outputs/closed-review
+$pack = (Resolve-Path outputs/closed-review).Path
+& $central scripts/verify_b_release_matrix.py "$pack/browser" --public-key "$pack/checkpoint-public.pem" --reexports "$pack/main"
+```
+
+预期得到 `PASS`、`closed_runs=9`、`signed_events=60`、`executions=3`。包内 `browser/` 是新版网页实际下载的签名原件，`main/` 是在同一数据库备份上由主分支重新签发的同编号账本。新版多一条冻结评测输入，验证器逐项核对它和主分支的冻结事实、审批和执行事件。已有 PR #20 的环境还可去掉 `--reexports` 直接核对网页原件。离线复算依据签名文件中冻结的数据。磁盘观测、页面回执及并发时序由测试程序另行记录。
+
+## 离线核对 12 月 2 日的审批与执行
+
+以下原件均在关闭之前导出，适用于查看审批、执行和临时读数。新包的 `previous/` 保存了同四笔任务在备份账本中关闭后的签名文件，公钥与旧包一致。
 
 [12 月 2 日演示证据包](../../docs/reviews/baseline/b-release-workbench-20261202.zip)保存了每次运行的原始 JSONL、Ed25519 签名和公钥。演示机使用 Windows、官方 openJiuwen `0.1.20.post1` 和 DeepSeek `deepseek-flash`。成功的两次流程都由浏览器自动点击。另两次早期自动化操作错过了审批窗口，系统按时结束了请求，原始记录一并保留。
 

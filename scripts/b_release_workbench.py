@@ -1,4 +1,4 @@
-"""Run the existing Vue workbench locally with the official openJiuwen file worker."""
+"""Serve the Vue workbench locally with one or three native SDK workers."""
 from __future__ import annotations
 
 import argparse
@@ -51,7 +51,8 @@ def initialize(state: Path) -> None:
     print(f"实例已创建。登录名 reviewer，验签公钥在 {state / 'data/keys/checkpoint-public.pem'}")
 
 
-def serve(state: Path, interpreter: Path, env_file: Path, port: int) -> None:
+def serve(state: Path, interpreter: Path, env_file: Path, port: int, *,
+          frameworks_python: Path | None = None) -> None:
     import uvicorn
     from starlette.staticfiles import StaticFiles
 
@@ -74,6 +75,14 @@ def serve(state: Path, interpreter: Path, env_file: Path, port: int) -> None:
         raise ValueError("尚未构建工作台，请在 ui 目录运行 npm ci 和 npm run build。")
     if not interpreter.is_file():
         raise ValueError("找不到 openJiuwen 环境的 Python 解释器。")
+    workers = [WorkerConfig("openjiuwen", "openJiuwen", str(interpreter))]
+    if frameworks_python is not None:
+        if not frameworks_python.is_file():
+            raise ValueError("找不到 LangGraph 和 OpenAI Agents SDK 共用的 Python 解释器。")
+        workers.extend((
+            WorkerConfig("graph", "LangGraph", str(frameworks_python)),
+            WorkerConfig("agents", "OpenAI Agents SDK", str(frameworks_python)),
+        ))
     if not env_file.is_file():
         raise ValueError("找不到本地模型配置文件。")
     load_deepseek_settings(env_file, environ={})
@@ -83,7 +92,7 @@ def serve(state: Path, interpreter: Path, env_file: Path, port: int) -> None:
     # The worker registers via HTTP once the server is accepting requests.
     config = replace(config, server=replace(config.server, bind=address, internal_bind=address,
                                              public_origin=f"http://{address}", startup_wait_seconds=0),
-                     start_workers=True, workers=(WorkerConfig("openjiuwen", "openJiuwen", str(interpreter)),))
+                     start_workers=True, workers=tuple(workers))
     # This local example takes model settings from the chosen file and has no external tool destinations.
     for name in tuple(os.environ):
         if name.startswith(("MODEL_", "DEEPSEEK_", "TEMIS_WORKER_GIT_AUTH_")) or name in {
@@ -115,6 +124,7 @@ def main(argv=None) -> int:
     for command in (init, run):
         command.add_argument("--state-dir", type=Path, default=ROOT / "outputs/b-release-workbench")
     run.add_argument("--openjiuwen-python", required=True, type=Path)
+    run.add_argument("--frameworks-python", type=Path, help="另启动 LangGraph 和 OpenAI Agents SDK")
     run.add_argument("--env-file", required=True, type=Path)
     run.add_argument("--port", type=int, default=8081)
     args = parser.parse_args(argv)
@@ -124,7 +134,8 @@ def main(argv=None) -> int:
             initialize(state)
         else:
             # An absolute interpreter path must retain a POSIX venv's symlink.
-            serve(state, args.openjiuwen_python.absolute(), args.env_file.resolve(), args.port)
+            serve(state, args.openjiuwen_python.absolute(), args.env_file.resolve(), args.port,
+                  frameworks_python=args.frameworks_python.absolute() if args.frameworks_python else None)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"启动准备失败：{error}", file=sys.stderr)
         return 1
