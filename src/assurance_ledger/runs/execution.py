@@ -54,7 +54,8 @@ def execution_state(db: sqlite3.Connection, run: RunRecord, segment: int) -> dic
 
 def start_turn(writer, config: PlatformConfig, *, user: Any, run_id: str,
                payload: dict[str, Any], request_id: str,
-               now: datetime | None = None) -> dict[str, Any]:
+               now: datetime | None = None,
+               connection: sqlite3.Connection | None = None) -> dict[str, Any]:
     moment = now or datetime.now(timezone.utc)
     request_id = idempotency.validate_request_id(request_id)
     segment = payload.get("expected_segment")
@@ -80,6 +81,8 @@ def start_turn(writer, config: PlatformConfig, *, user: Any, run_id: str,
             idempotency.require_same(existing, request_hash)
             return {"created": False, "turn": turns.require_turn(db, existing["turn_id"]),
                     "run": run}
+        if db.execute("SELECT 1 FROM agent_conversation_rounds WHERE run_id=?", (run_id,)).fetchone():
+            raise ExecutionConflict("对话轮次只允许续读已有执行，请返回原会话")
         if run.state == "closed":
             raise ExecutionConflict("运行已关闭")
         if segment != run.segment:
@@ -114,7 +117,7 @@ def start_turn(writer, config: PlatformConfig, *, user: Any, run_id: str,
         return {"created": True, "turn": turns.require_turn(db, turn_id),
                 "run": lifecycle.require_run(db, run_id)}
 
-    return writer.call(job, intent=True)
+    return job(connection) if connection is not None else writer.call(job, intent=True)
 
 
 def claim_turn(writer, config: PlatformConfig, *, worker: sqlite3.Row,

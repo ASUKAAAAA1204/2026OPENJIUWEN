@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { writeSessionHeaders } from './writeSession'
 
-export type ApprovalOutcome = 'pending' | 'approved' | 'rejected' | 'timeout'
+export type ApprovalOutcome = 'pending' | 'approved' | 'rejected' | 'timeout' | 'cancelled'
 export interface ApprovalItem {
   approval_id: string
   decision_id: string
@@ -35,11 +35,12 @@ export function parseApprovals(value: unknown): ApprovalItem[] {
   const ids = new Set<string>()
   for (const item of value) {
     if (!isObject(item) || !['approval_id', 'decision_id', 'run_id', 'title', 'tool_name', 'args_digest', 'scope', 'revision'].every(key => typeof item[key] === 'string' && !!item[key]) ||
-      !['high', 'mid', 'low'].includes(String(item.risk)) || !['pending', 'approved', 'rejected', 'timeout'].includes(String(item.status)) ||
+      !['high', 'mid', 'low'].includes(String(item.risk)) || !['pending', 'approved', 'rejected', 'timeout', 'cancelled'].includes(String(item.status)) ||
       typeof item.can_respond !== 'boolean' || !['DENY', 'ALLOW'].includes(String(item.timeout_policy)) || (item.risk === 'high' && item.timeout_policy !== 'DENY') ||
       typeof item.requested_at !== 'string' || !Number.isFinite(Date.parse(item.requested_at)) || typeof item.expires_at !== 'string' || !Number.isFinite(Date.parse(item.expires_at)) || Date.parse(item.expires_at) <= Date.parse(item.requested_at) || ids.has(String(item.approval_id))) throw new ApprovalError('审批数据不符合约定，已停止展示。')
     if (item.status === 'pending' && item.response !== null) throw new ApprovalError('待处理审批不应包含处理结果。')
-    if (item.status !== 'pending') {
+    if (item.status === 'cancelled' && (item.response !== null || item.can_respond)) throw new ApprovalError('取消的审批不能包含人工应答或继续处理。')
+    if (item.status !== 'pending' && item.status !== 'cancelled') {
       const response = item.response
       if (!isObject(response) || !['approver_id', 'approve_ts', 'approved_args_digest', 'note'].every(key => typeof response[key] === 'string') || !Number.isFinite(Date.parse(String(response.approve_ts))) ||
         response.approve_result !== ({ approved: 'approve', rejected: 'reject', timeout: 'timeout' } as Record<string, string>)[String(item.status)] || response.approved_args_digest !== item.args_digest || (response.content_hash !== null && typeof response.content_hash !== 'string')) throw new ApprovalError('审批结果与参数不匹配，已停止展示。')

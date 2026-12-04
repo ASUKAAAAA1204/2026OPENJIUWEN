@@ -15,6 +15,13 @@ function authFetch() {
 }
 
 describe('Agent 执行事件流契约', () => {
+  it('区分停止请求与服务端已取消终态', () => {
+    const requested = { seq: 2, type: 'turn_cancel_requested', turn_id: 'TURN-1', reason: '停止本轮' }
+    const cancelled = { seq: 3, type: 'turn_failed', turn_id: 'TURN-1', outcome: 'cancelled', message: '本轮已停止' }
+    expect(parseExecutionEvent(requested, 'RUN-1')).toEqual(requested)
+    expect(parseExecutionEvent(cancelled, 'RUN-1')).toEqual(cancelled)
+    expect(() => parseExecutionEvent({ ...requested, reason: '' }, 'RUN-1')).toThrow()
+  })
   it('执行状态绑定运行、段号和修订，既有请求不可伪装成idle', () => {
     const state = { source: 'ledger', run_id: 'RUN-1', segment: 2, revision: 'state-1', status: 'idle', request_id: null }
     expect(parseExecutionState(state, 'RUN-1', 2).status).toBe('idle')

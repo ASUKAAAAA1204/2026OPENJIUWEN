@@ -4,6 +4,7 @@
     "v27-approval-frontend-contract.md": ["tests/platform/test_security_approval_contract.py"],
     "v27-audit-frontend-contract.md": ["tests/platform/test_runs_contract.py", "tests/platform/test_execution_contract.py"],
     "v27-claims-frontend-contract.md": ["tests/platform/test_claims_contract.py"],
+    "v27-conversations-frontend-contract.md": ["tests/platform/test_agent_conversation_api.py", "tests/platform/test_agent_conversation_storage.py"],
     "v27-debt-frontend-contract.md": ["tests/platform/test_management_debt_contract.py"],
     "v27-evaluation-frontend-contract.md": ["tests/platform/test_management_debt_contract.py"],
     "v27-events-frontend-contract.md": ["tests/platform/test_execution_contract.py"],

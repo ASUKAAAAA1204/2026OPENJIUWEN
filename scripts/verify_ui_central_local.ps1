@@ -1,5 +1,8 @@
-param([switch]$CloseRun, [switch]$CutVueStream, [ValidateSet('openJiuwen','LangGraph','OpenAI Agents SDK')][string]$SdkFramework)
+param([switch]$CloseRun, [switch]$CutVueStream, [switch]$Conversation, [ValidateSet('openJiuwen','LangGraph','OpenAI Agents SDK')][string]$SdkFramework)
 $ErrorActionPreference='Stop'
+if($Conversation -and (-not $SdkFramework -or $CloseRun -or $CutVueStream)){
+  throw 'Conversation requires -SdkFramework and no unrelated smoke switches.'
+}
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $root
 $b=$null
@@ -8,6 +11,7 @@ $faultProxy=$null
 $sdk=$null
 $overrides=@(
   'PYTHONPATH','CENTRAL_URL','WORKER_BOOTSTRAP_TOKEN','RUN_ROOT','TEMIS_JOINT_PASSWORD','TEMIS_JOINT_DEVELOPER_PASSWORD','TEMIS_JOINT_PYTHON',
+  'TEMIS_WORKER_GIT_TARGETS','TEMIS_WORKER_NOTICE_URL','TEMIS_JOINT_GIT_MIRROR',
   'TEMIS_JOINT_DATABASE','TEMIS_JOINT_ARTIFACTS','TEMIS_JOINT_WORKSPACE','TEMIS_JOINT_CENTRAL',
   'TEMIS_JOINT_UI','TEMIS_JOINT_WORKER_ID','TEMIS_JOINT_WORKER_TOKEN','TEMIS_JOINT_CUT_VUE_STREAM',
   'TEMISGUARD_API_TARGET','TEMIS_DB_PATH','TEMIS_OUTPUTS','TEMIS_ALLOWED_ROOT','TEMIS_PUBLIC_ORIGIN',
@@ -17,9 +21,11 @@ $saved=@{}
 foreach($key in $overrides){$saved[$key]=[Environment]::GetEnvironmentVariable($key,'Process')}
 try {
 foreach($key in $overrides){[Environment]::SetEnvironmentVariable($key,$null,'Process')}
-$env:TEMIS_JOINT_UI='http://127.0.0.1:18108'
+$centralPort=if($Conversation){18207}else{18107}
+$uiPort=if($Conversation){18208}else{18108}
+$env:TEMIS_JOINT_UI="http://127.0.0.1:$uiPort"
 $env:TEMIS_SESSION_SECRET=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
-$neededPorts=@(18107,18108)
+$neededPorts=@($centralPort,$uiPort)
 if($CutVueStream){$neededPorts+=18110}
 foreach($port in $neededPorts){
   $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$port)
@@ -32,11 +38,25 @@ $cfg=Join-Path $base 'platform.toml'
 $boot=[guid]::NewGuid().ToString('N')
 $env:TEMIS_WORKER_BOOTSTRAP_TOKEN=$boot
 $path=$base.Replace('\','/')
+$gitSecurity=''
+if($Conversation){
+  $source=Join-Path $base 'workspaces/workspace'
+  $mirror=Join-Path $base 'fixture.git'
+  & git init --bare --template= $mirror | Out-Null
+  if($LASTEXITCODE){throw 'Cannot create isolated bare Git fixture'}
+  & git -C $source init --template= -b review | Out-Null
+  if($LASTEXITCODE){throw 'Cannot initialize isolated Git worktree'}
+  & git -C $source -c user.name=fixture -c user.email=fixture@example.invalid commit --allow-empty -m fixture | Out-Null
+  if($LASTEXITCODE){throw 'Cannot create synthetic commit'}
+  $env:TEMIS_WORKER_GIT_TARGETS=@{fixture=$mirror}|ConvertTo-Json -Compress
+  $env:TEMIS_JOINT_GIT_MIRROR=$mirror
+  $gitSecurity='git_allowed_remotes = ["fixture"]' + [Environment]::NewLine + 'git_allowed_branches = ["review"]'
+}
 @"
 [server]
-bind = "127.0.0.1:18107"
-internal_bind = "127.0.0.1:18107"
-public_origin = "http://127.0.0.1:18108"
+bind = "127.0.0.1:$centralPort"
+internal_bind = "127.0.0.1:$centralPort"
+public_origin = "http://127.0.0.1:$uiPort"
 start_workers = false
 [storage]
 database = "$path/platform.db"
@@ -46,6 +66,7 @@ backups = "$path/backups"
 [security]
 allowed_root = "$path/workspaces"
 secure_cookies = false
+$gitSecurity
 [[workspaces]]
 id = "workspace"
 path = "$path/workspaces/workspace"
@@ -60,7 +81,7 @@ $env:TEMIS_JOINT_DATABASE=Join-Path $base 'platform.db'
 $env:TEMIS_JOINT_PASSWORD=[guid]::NewGuid().ToString('N')
 $env:TEMIS_JOINT_ARTIFACTS="$base/browser"
 $env:TEMIS_JOINT_WORKSPACE="$base/workspaces/workspace"
-$env:TEMIS_JOINT_CENTRAL='http://127.0.0.1:18107'
+$env:TEMIS_JOINT_CENTRAL="http://127.0.0.1:$centralPort"
 $env:TEMISGUARD_API_TARGET=$env:TEMIS_JOINT_CENTRAL
 & $p scripts/create_admin.py --config $cfg --username joint-browser --display-name '联调管理员' --password-env TEMIS_JOINT_PASSWORD
 if($LASTEXITCODE -ne 0){throw 'Temporary account creation failed'}
@@ -73,8 +94,8 @@ if($CutVueStream){
   $env:TEMISGUARD_API_TARGET='http://127.0.0.1:18110'
   $faultProxy=Start-Process -FilePath (Get-Command node).Source -ArgumentList @('ui/scripts/cut-local-sse.mjs') -WindowStyle Hidden -PassThru -RedirectStandardOutput "$base/fault-proxy.log"
 }
-$v=Start-Process -FilePath (Get-Command node).Source -ArgumentList @('ui/node_modules/vite/bin/vite.js','ui','--config','ui/vite.config.ts','--host','127.0.0.1','--port','18108','--strictPort') -WindowStyle Hidden -PassThru -RedirectStandardOutput "$base/vite.log"
-foreach($url in @('http://127.0.0.1:18107/healthz','http://127.0.0.1:18108/')){
+$v=Start-Process -FilePath (Get-Command node).Source -ArgumentList @('ui/node_modules/vite/bin/vite.js','ui','--config','ui/vite.config.ts','--host','127.0.0.1','--port',"$uiPort",'--strictPort') -WindowStyle Hidden -PassThru -RedirectStandardOutput "$base/vite.log"
+foreach($url in @("$env:TEMIS_JOINT_CENTRAL/healthz","$env:TEMIS_JOINT_UI/")){
  $ready=$false
  for($i=0;$i -lt 25;$i++){try{$null=Invoke-WebRequest $url -TimeoutSec 2;$ready=$true;break}catch{Start-Sleep -Milliseconds 250}}
  if(-not $ready){throw "Service not ready: $url"}
@@ -103,7 +124,8 @@ if($SdkFramework){
   $flags+='--approve-local'
 }
 if($CloseRun){$flags+='--close-run'}
-node ui/scripts/smoke-central-browser.mjs @flags
+if($Conversation){node ui/scripts/smoke-conversation-local.mjs $SdkFramework}
+else{node ui/scripts/smoke-central-browser.mjs @flags}
 if($LASTEXITCODE -ne 0){throw "Browser probe failed; evidence directory: $base"}
 Write-Output $base
 } finally {

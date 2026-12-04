@@ -282,7 +282,7 @@ def _queued_unknown_review(db, run_id: str):
     return rows[0] if len(rows) == 1 else None
 
 
-def _reviewed_no_effect(db, turn_id: str) -> bool:
+def reviewed_no_effect(db, turn_id: str) -> bool:
     row = db.execute("SELECT body FROM events WHERE event_id=?", (
         f"turn:{turn_id}:outcome-reviewed",)).fetchone()
     if row is None:
@@ -375,13 +375,15 @@ def _can_resume(db: sqlite3.Connection, run: RunRecord, user: Any,
         return False, "当前账号没有恢复权限"
     if run.state == "closed":
         return False, "运行已关闭"
+    if db.execute("SELECT 1 FROM agent_conversation_rounds WHERE run_id=?", (run.run_id,)).fetchone():
+        return False, "对话轮次不能直接重跑，请返回原会话"
     if active_turn(db, run.run_id) is not None:
         return False, "存在在途执行，不能恢复"
     turn = latest_turn(db, run.run_id, run.segment)
     if turn is None:
         return False, "当前段没有中断记录"
     if turn["status"] in ("unknown", "review"):
-        if _reviewed_no_effect(db, turn["turn_id"]):
+        if reviewed_no_effect(db, turn["turn_id"]):
             return True, "人工复核已确认本轮无副作用，可以恢复到新段"
         return False, _UNCONFIRMED_RESUME_REASON
     if turn["status"] not in ("failed", "cancelled"):
@@ -464,7 +466,8 @@ def _validate_create(payload: Mapping[str, Any], config: PlatformConfig,
 
 def create_run(writer, store, config: PlatformConfig, *, user: Any,
                payload: Mapping[str, Any], request_id: str,
-               now: datetime | None = None) -> dict[str, Any]:
+               now: datetime | None = None,
+               connection: sqlite3.Connection | None = None) -> dict[str, Any]:
     moment = now or datetime.now(timezone.utc)
     request_id = idempotency.validate_request_id(request_id)
     (task_id, title, workspace_id, framework, skill_id, skill_version,
@@ -562,7 +565,7 @@ def create_run(writer, store, config: PlatformConfig, *, user: Any,
         idempotency.remember(db, "runs/create", request_id, request_hash, response)
         return response
 
-    return writer.call(job)
+    return job(connection) if connection is not None else writer.call(job)
 
 
 def resume_run(writer, store, config: PlatformConfig, *, user: Any, run_id: str,

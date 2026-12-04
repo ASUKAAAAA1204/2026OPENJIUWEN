@@ -207,7 +207,7 @@ class FileAdapter:
             if step.call_id is None:
                 if entered or native_result != step.text:
                     raise RuntimeError("无工具轮次的返回内容不匹配")
-                message = "模型未请求工具操作。"
+                message = step.text
             else:
                 if not entered or step.tool_name is None or receipt is None or native_result != receipt:
                     raise RuntimeError("SDK 未返回该决策的执行回执")
@@ -215,8 +215,9 @@ class FileAdapter:
                 message = f"{label}成功，执行结果已记账。" if ok else f"{label}未获准或执行失败，请查看决策记录。"
                 if version_output:
                     message = f"{version_output}，执行结果已记账。"
-            await hooks.emit("assistant_delta", {"text": message})
-            return TurnResult("completed" if step.call_id is None or ok else "failed", message)
+            for offset in range(0, len(message), 4000):
+                await hooks.emit("assistant_delta", {"text": message[offset:offset + 4000]})
+            return TurnResult("completed" if step.call_id is None or ok else "failed", message[:1000])
         finally:
             self.active.pop(request.turn_id, None)
 

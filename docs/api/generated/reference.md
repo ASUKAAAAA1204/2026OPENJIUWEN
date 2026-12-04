@@ -116,6 +116,10 @@ data: {"seq":7,"type":"tool_result","turn_id":"TURN-...","decision_id":"DEC-..."
 | POST | `/api/v27/runs/create` | 登记运行边界（不启动模型） | 平台管理员/开发者 |
 | GET | `/api/v27/runs/{run_id}/lifecycle` | 运行生命周期快照 | 可见该运行的角色 |
 | POST | `/api/v27/runs/{run_id}/resume` | 中断恢复，段号 +1 | 平台管理员/开发者（对象授权） |
+| GET | `/api/v27/conversations` | 查询本人 Agent 会话 | 已登录 |
+| POST | `/api/v27/conversations` | 创建 Agent 会话并锁定配置 | 平台管理员/开发者 |
+| GET | `/api/v27/conversations/{conversation_id}` | 读取本人 Agent 会话与轮次引用 | 会话所有者 |
+| POST | `/api/v27/conversations/{conversation_id}/rounds` | 发送会话消息并原子登记执行轮次 | 有执行权限的会话所有者 |
 | GET | `/api/v27/runs/{run_id}/outcome-review` | 读取当前段未知结果复核状态 | 可见该运行的角色 |
 | POST | `/api/v27/runs/{run_id}/outcome-review` | 绑定原轮次补记人工复核，不启动执行 | 平台管理员或值班人员（对象授权） |
 | POST | `/api/v27/runs/{run_id}/close` | 关闭运行并生成八项读数 | 平台管理员/开发者（对象授权） |
@@ -213,6 +217,40 @@ data: {"seq":7,"type":"tool_result","turn_id":"TURN-...","decision_id":"DEC-..."
 - 认证：同源 Cookie；写请求需 `X-CSRF-Token` 与 `Idempotency-Key`
 - 响应要点：LifecycleReceipt；created=false，segment 精确 +1
 - 请求 Schema：`LifecycleAction`
+
+### GET /api/v27/conversations
+
+查询本人 Agent 会话
+
+- 权限：已登录
+- 认证：同源 Cookie
+- 响应要点：items、next_offset
+
+### POST /api/v27/conversations
+
+创建 Agent 会话并锁定配置
+
+- 权限：平台管理员/开发者
+- 认证：同源 Cookie；写请求需 `X-CSRF-Token` 与 `Idempotency-Key`
+- 响应要点：conversation；仅登记，不发起模型执行
+- 请求 Schema：`ConversationCreate`
+
+### GET /api/v27/conversations/{conversation_id}
+
+读取本人 Agent 会话与轮次引用
+
+- 权限：会话所有者
+- 认证：同源 Cookie
+- 响应要点：conversation、rounds（含近期执行事件）、can_send、next_before；其他账号返回 404
+
+### POST /api/v27/conversations/{conversation_id}/rounds
+
+发送会话消息并原子登记执行轮次
+
+- 权限：有执行权限的会话所有者
+- 认证：同源 Cookie；写请求需 `X-CSRF-Token` 与 `Idempotency-Key`
+- 响应要点：原运行/轮次标识与 SSE 连接参数；同键同体不重复入队
+- 请求 Schema：`ConversationSend`
 
 ### GET /api/v27/runs/{run_id}/outcome-review
 

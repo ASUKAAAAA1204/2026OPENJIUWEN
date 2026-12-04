@@ -8,12 +8,16 @@ import RunHistory from './RunHistory.vue'
 import RunDetail from './RunDetail.vue'
 import type { RunPreview } from './model'
 import TaskWorkspace from './TaskWorkspace.vue'
+import ConversationWorkspace from './ConversationWorkspace.vue'
 import DecisionInspector from './DecisionInspector.vue'
 import SessionIndicator from './SessionIndicator.vue'
 import '../../styles/workbench.css'
 import { readRunLocation, readWorkspaceSection, workspaceSections, writeRunLocation, writeWorkspaceLocation, type WorkspaceSection } from './runLocation'
 const initialSection = readWorkspaceSection(location.hash)
-const section = ref<WorkspaceSection | '运行详情'>(initialSection ?? '工作台')
+function defaultSection(): WorkspaceSection {
+  return location.hash || new URLSearchParams(location.search).has('workspace') ? '工作台' : 'Agent 对话'
+}
+const section = ref<WorkspaceSection | '运行详情'>(initialSection ?? defaultSection())
 let restoringLocation = false
 const sectionLocations = new Map<string, string>()
 const runOperationBusy = ref(false)
@@ -87,7 +91,7 @@ function restoreRunLocation() {
   const value = readRunLocation(location.hash)
   if (value) { run.value = value; section.value = '运行详情' }
   else {
-    section.value = readWorkspaceSection(location.hash) ?? '工作台'
+    section.value = readWorkspaceSection(location.hash) ?? defaultSection()
     if (section.value === '工作台') {
       executionMode.value = 'api'
       saveWorkspaceSource()
@@ -180,13 +184,13 @@ const navIcons = ["M3 4h14v12H3z M3 7h14 M7 7v9","M4 4h12v12H4z M7 8h6 M7 12h6",
       <div class="eyebrow nav-caption">WORKSPACE</div>
       <nav aria-label="主导航">
         <button
-          v-for="(item, index) in workspaceSections.slice(0, 5)"
+          v-for="(item, index) in workspaceSections.filter(entry => entry !== '设置')"
           :key="item"
           :aria-current="section === item || (item === '运行记录' && section === '运行详情') ? 'page' : undefined"
           @click="navigate(item)"
         >
           <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path :d="navIcons[index]" />
+            <path :d="navIcons[index] ?? 'M3 4h14v9H9l-4 3v-3H3z M6 8h8'" />
           </svg>
           <span>{{ item }}</span>
         </button>
@@ -244,6 +248,7 @@ const navIcons = ["M3 4h14v12H3z M3 7h14 M7 7v9","M4 4h12v12H4z M7 8h6 M7 12h6",
         <KeepAlive>
           <RunDetail v-if="section === '运行详情'" :run="run" @busy="runOperationBusy = $event" @approval="openApproval" @back="navigate('运行记录')" @compose="composeRun" @related="openRun" />
         </KeepAlive>
+        <ConversationWorkspace v-if="section === 'Agent 对话'" :key="taskGeneration" @inspect="openRun" />
         <TaskWorkspace v-if="section === '工作台'"
           :key="taskGeneration"
           v-model:task="task"

@@ -27,7 +27,7 @@ async function loadState() {
     const result = parseExecutionState(await response.json(), props.runId, props.segment)
     if (token !== revision) return
     executionRevision.value = result.revision; requestId.value = result.request_id ?? ''
-    status.value = result.status === 'active' ? 'unknown' : result.status
+    status.value = result.status === 'active' || result.status === 'cancelling' ? 'unknown' : result.status === 'cancelled' ? 'failed' : result.status
     restored.value = result.status !== 'idle'
     lastEventId.value = 0; turnId.value = ''
     if (status.value === 'unknown') error.value = '此运行已有执行请求。请连接同一请求核对进度，不要重新启动。'

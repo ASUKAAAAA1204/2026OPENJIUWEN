@@ -38,6 +38,7 @@ from .limits import InternalLimitsMiddleware, ShutdownGuardMiddleware
 from .routers import (
     approvals,
     claims,
+    conversations,
     debts,
     evaluations,
     events,
@@ -253,7 +254,7 @@ def create_app(config: PlatformConfig | None = None, *,
         ShutdownGuardMiddleware,
         state_provider=lambda: getattr(app.state, "platform", None))
 
-    for module in (health, session, runs, events, execution_router, claims,
+    for module in (health, session, runs, events, execution_router, claims, conversations,
                    approvals, debts, evaluations, replay, policies,
                    management_router, settings, export, internal, metrics_router,
                    legacy):

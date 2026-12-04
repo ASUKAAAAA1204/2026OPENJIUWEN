@@ -6,19 +6,34 @@ from importlib.util import find_spec
 from pathlib import Path
 from urllib.parse import urlsplit
 
-if find_spec('dotenv') is None:
+if any(find_spec(name) is None for name in ('dotenv', 'rfc8785')):
     sys.path.append(str(Path(__file__).resolve().parents[2] / '.venv-m0-current-api/Lib/site-packages'))
 
 from assurance_ledger.adapters import file_turn
 from assurance_ledger.workers.main import main
 
 
-async def fixture_step(_settings, task):
-    if task != "本机联调：登记测试任务，不启动模型或工具":
+async def fixture_step(_settings, task, tools):
+    if task == "本机对话验收：确认第二条消息已收到":
+        return file_turn.ModelStep("local-fixed-sdk-test", "第二条合成消息已收到。")
+    cases = {
+        "本机对话验收：删除隔离测试文件": ("delete_file", {"path": "browser-sdk-proof.txt"}),
+        "本机对话验收：查询 Git 版本": ("run_command", {"argv": ["git", "--version"]}),
+        "本机对话验收：发布到隔离裸库": ("git_publish", {
+            "remote": "fixture", "branch": "review", "force": False,
+        }),
+    }
+    if task in cases:
+        name, args = cases[task]
+        if name not in tools:
+            raise file_turn.ModelTurnError("Fixture tool is not registered")
+        return file_turn.ModelStep("local-fixed-sdk-test", "", "browser_sdk_call", args, name)
+    if task not in ("本机联调：登记测试任务，不启动模型或工具",
+                    "本机对话验收：写入隔离测试文件") or "write_file" not in tools:
         raise file_turn.ModelTurnError("Not an isolated browser test task")
     return file_turn.ModelStep("local-fixed-sdk-test", "", "browser_sdk_call", {
         "path": "browser-sdk-proof.txt", "content": "local SDK receipt",
-    })
+    }, "write_file")
 
 
 if __name__ == "__main__":

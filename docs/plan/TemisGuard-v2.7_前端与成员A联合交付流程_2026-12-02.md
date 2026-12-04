@@ -116,3 +116,40 @@ PowerShell 7：`& scripts/verify_ui_central_local.ps1 -SdkFramework <框架名> 
 本轮经用户明确允许，仅向 DeepSeek 官方服务发送固定合成任务、文件工具描述与必要模型参数。三框架独立 worker 经真实中央服务公共 HTTP/SSE 完成批准、拒绝、超时共 9/9；每项账本链和 SSE 重放一致，三个批准样本字节正确，拒绝/超时均未写入。报告：`outputs/b-live-authorized-20261203-002756.json`。启动所需的 python-dotenv/rfc8785 已由本机既有依赖补齐，未存储凭据。该报告通过公共接口操作者驱动；Vue 与同一批 SDK 的本地固定回复联调见前文，不能合并声称已完成 Vue+在线模型同一运行。实际语音读屏仍未签收。
 
 当前交接：[完成清单](TemisGuard-v2.7_前端与成员A完成清单_2026-12-03.md) · [缺口清单](TemisGuard-v2.7_前端与成员A缺口清单_2026-12-03.md)。
+
+### J-03 产品基线（2026-12-04 用户确认）
+
+选择 `1A 2A 3A 4A 5A 6A 7A 8C`：以正常多轮 Agent 工作对话为默认首页，保留账本和治理入口。新建会话锁定框架、Skill 与授权目录；刷新、重新登录后恢复消息、工具与审批。原对话和审批队列均可处理同一审批，批准、拒绝或超时后在原对话显示结果，任何新工具调用独立过闸。首版支持停止当前轮，不撤销已完成动作；不要求暂停和恢复当前轮。工具卡展示判定、审批与结果，证据、时间线与回放按需打开。
+
+交付门：三个框架全部验收，逐项验收写文件、删文件、命令与测试远端 Git 发布。普通场景为「写一份说明 → 对话内批准 → 修改刚才那份说明的标题 → 再按规则处理」，刷新后仍可追问，工具调用均可追溯。SQLite v4 已加入持久化会话和轮次绑定，升级与绑定两项测试通过；尚未接入对话 API、历史上下文、审批续接或 Vue 首页，不计为功能完成。
+
+### 三框架真实会话浏览器联验（固定本地模型回复）
+
+PowerShell 7：`& scripts/verify_ui_central_local.ps1 -Conversation -SdkFramework <框架名>`。三个框架分别接真实 Vue、中央服务和原生 SDK 进程，未拦截浏览器请求。首轮在原对话内批准前无文件，批准后核对实际文件字节；第二轮返回固定文字，刷新后恢复同一会话及两轮独立运行链接。证据：`outputs/ui-a-closed-20261204-{131303,131318,131329}/browser/conversation-smoke.json`，分别对应 openJiuwen、LangGraph 和 OpenAI Agents SDK。此项仅关闭真实服务与 SDK 的基础接线验证；未证明模型理解前文，未发送历史到外部，也未覆盖删文件、命令、测试 Git 发布或语音读屏。
+
+### 四类工具 × 三框架对话验收（本机）
+
+沿用 `-Conversation -SdkFramework` 路径，在每个框架的独立实例内以同一会话执行五轮。真实中央服务记录四次工具完成：写文件准确落盘、先批准后删除同一合成文件、只读 `git --version` 返回实际版本、本机测试裸仓库的 `review` 分支等于被批准发布的合成提交。Git 未使用外部远端；模型使用固定本地回复、没有浏览器请求拦截。证据分别为 `outputs/ui-a-closed-20261204-{131521,131540,131555}/browser/conversation-smoke.json`。此证据验证 12 个受控工具执行场景，不替代在线模型理解前文、真实网络远端发布或语音读屏。
+
+### 对话合入后的回归
+
+`pytest -q tests/platform tests/test_c_ui_readonly.py`：210 通过、1 跳过；`npm --prefix ui run typecheck` 和 `npm --prefix ui run test` 通过，172 单测通过。全量前端隔离快照在 `outputs/ui-chat-verify-20261204-131717`，A 的锁定三轮在 `outputs/a-chat-freeze-20261204-131738`，尚待终态。此阶段不重复发外部模型请求。
+
+- 三框架追加真实浏览器取消闭环：同一会话在待审批删除时点击停止，中央服务和原生 Worker 确认取消，原文件字节不变，审批变为已取消且无批准入口。随后原会话的新轮次可按独立审批删除、执行诊断、发布到隔离裸库。证据：`outputs/ui-a-closed-20261204-{131924,131955,132012}/browser/conversation-smoke.json`；固定回复，不联网。
+
+- 锁定回归首轮捕获到新增会话契约未登记在测试索引（失败 1 项，不是功能测试失败）。已补 `tests/contracts/index.json` 到会话 API / 存储验收测试的映射，8 项针对性测试通过。重跑三轮使用 `outputs/a-chat-freeze-20261204-132232`，原失败报告留存。3 个 Windows 条件跳过已在跳过登记中列明，不将其改为通过。
+
+- 三框架追加真实浏览器审批负例：拒绝和自然超时各一轮，保留文件且没有 EXEC_FINISHED，审批显示正确终态。openJiuwen：`outputs/ui-a-closed-20261204-132122/browser/conversation-smoke.json`；LangGraph：`outputs/ui-a-closed-20261204-132219/browser/conversation-smoke.json`；OpenAI Agents SDK：`outputs/ui-a-closed-20261204-132434/browser/conversation-smoke.json`（单独复跑通过；并行门禁期间首次在后续工具轮提交遇到一次 422，未将首次算通过）。
+
+- 前端会话合入门禁 `outputs/ui-chat-verify-20261204-131717/verify.log` 已 exit 0：类型、Lint、契约、172 单测、生产构建与体积预算、126 浏览器用例及现有七页四档性能通过。该性能矩阵未包含新增对话页；三轮冻结重跑首轮 1060 通过、3 登记跳过、固定用例身份一致，后两轮待终态。
+
+- 新对话页四档实测：以真实 Vue、中央服务与 openJiuwen 本地夹具，1440/1024/390/320 px 审批可见、无横向溢出；320px 用 Space/Tab/Enter 完成批准，工具成功记账。截图与辅助功能树见 `outputs/ui-a-closed-20261204-133036/browser/conversation-approval-accessibility.json` 同目录。真实语音仍未验证。锁定回归第二轮同样 1060 通过、3 登记跳过。
+
+### 终态：对话冻结回归与在线单次批准
+
+- Python 3.12 锁定回归最终 PASS：`outputs/a-chat-freeze-20261204-132232/summary.json`，三轮每轮 1060 通过、3 登记跳过；源码及同一组 1063 nodeid 均一致。
+- 经此前固定合成任务的授权，补证 LangGraph 与 OpenAI Agents SDK：真实 Vue 发起独立单次运行，在线 DeepSeek 产生文件工具调用，在页面批准、核对文件、关账并导出，同一运行各一条 EXEC_FINISHED。回执 `outputs/ui-a-closed-20261204-{133336,133352}/browser/browser-smoke.json`。加上此前 openJiuwen，三框架均有 Vue + 在线单次批准证据。在线拒绝/超时已有 HTTP/SSE 的独立证据，不声称均在真实 Vue + 在线模型同一运行测试。无会话历史外发。
+
+### J-01 关闭：三框架 Vue 单次在线负例
+
+沿用已获准的固定合成写文件任务，真实 Vue、中央服务、SDK worker 与在线 DeepSeek 追加六个独立运行。拒绝和自然超时各三次：页面展示对应审批结果与失败轮次，文件始终不存在；决策时间线精确为 GATE_DECIDED、ASK_REQUESTED、ASK_ANSWERED，无实际执行事件。拒绝证据：`outputs/ui-a-closed-20261204-{133556,133612,133624}/browser/browser-smoke.json`；超时证据：`outputs/ui-a-closed-20261204-{133636,133720,133803}/browser/browser-smoke.json`，各按 openJiuwen、LangGraph、OpenAI Agents SDK 排序。加上三个单次批准场景，J-01 关闭。J-03 的在线多轮历史不在此次授权或验收范围，仍未关闭。

@@ -261,7 +261,7 @@ test('快照不一致与关闭冲突均禁止继续写入，刷新重新获取�
 test('运行登记分区在四档宽度均可操作', async ({ page }) => {
   await authenticatedSession(page)
   await page.route('**/api/v27/run-context', route => route.fulfill({ json: runContextFixture() }))
-  await page.goto('/')
+  await page.goto('/?workspace=api')
   const panel = page.getByRole('region', { name: '创建账本运行' })
   await expect(panel.getByRole('heading', { name: '任务信息' })).toBeVisible()
   await expect(panel.getByRole('heading', { name: '执行范围' })).toBeVisible()

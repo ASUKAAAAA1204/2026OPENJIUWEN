@@ -116,7 +116,7 @@ def approval_payload(db: sqlite3.Connection, row: dict[str, Any], *,
     pending = row["status"] == "pending"
     can_respond = pending and moment < expires and rbac.can_approve(user)
     response = None
-    if row["status"] != "pending":
+    if row["status"] not in ("pending", "cancelled"):
         response = {
             "approver_id": row["decided_by"] or "SYSTEM",
             "approve_ts": row["decided_at"] or row["expires_at"],

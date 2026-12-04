@@ -11,7 +11,7 @@ from typing import Iterable
 
 from .canonical import utc_iso
 
-LATEST_VERSION = 3
+LATEST_VERSION = 4
 
 _V1: tuple[str, ...] = (
     """CREATE TABLE IF NOT EXISTS events(
@@ -349,7 +349,41 @@ _V3: tuple[str, ...] = (
     "ALTER TABLE snapshots ADD COLUMN storage TEXT NOT NULL DEFAULT 'inline'",
 )
 
-MIGRATIONS: tuple[tuple[int, tuple[str, ...]], ...] = ((1, _V1), (2, _V2), (3, _V3))
+_V4: tuple[str, ...] = (
+    """CREATE TABLE agent_conversations(
+        conversation_id TEXT PRIMARY KEY,
+        owner_user_id TEXT NOT NULL REFERENCES users(user_id),
+        title TEXT NOT NULL,
+        framework TEXT NOT NULL CHECK(framework IN ('openJiuwen','LangGraph','OpenAI Agents SDK')),
+        workspace_id TEXT NOT NULL,
+        skill_id TEXT NOT NULL,
+        skill_version TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL)""",
+    """CREATE INDEX agent_conversations_owner
+        ON agent_conversations(owner_user_id, updated_at DESC, conversation_id)""",
+    """CREATE UNIQUE INDEX turns_run_binding ON turns(turn_id, run_id)""",
+    """CREATE TABLE agent_conversation_rounds(
+        conversation_id TEXT NOT NULL REFERENCES agent_conversations(conversation_id),
+        ordinal INTEGER NOT NULL CHECK(ordinal >= 1),
+        request_id TEXT NOT NULL,
+        request_hash TEXT NOT NULL,
+        user_text TEXT NOT NULL CHECK(length(trim(user_text)) > 0),
+        run_id TEXT NOT NULL UNIQUE REFERENCES runs(run_id),
+        turn_id TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(conversation_id, ordinal),
+        UNIQUE(conversation_id, request_id),
+        FOREIGN KEY(turn_id, run_id) REFERENCES turns(turn_id, run_id))""",
+    """CREATE TRIGGER agent_conversation_rounds_no_update
+        BEFORE UPDATE ON agent_conversation_rounds
+        BEGIN SELECT RAISE(ABORT,'conversation rounds are append only'); END""",
+    """CREATE TRIGGER agent_conversation_rounds_no_delete
+        BEFORE DELETE ON agent_conversation_rounds
+        BEGIN SELECT RAISE(ABORT,'conversation rounds are append only'); END""",
+)
+
+MIGRATIONS: tuple[tuple[int, tuple[str, ...]], ...] = ((1, _V1), (2, _V2), (3, _V3), (4, _V4))
 # 重建表期间必须关闭外键，否则 DROP TABLE turns 会触发子表外键错误
 FOREIGN_KEYS_OFF = frozenset({3})
 
