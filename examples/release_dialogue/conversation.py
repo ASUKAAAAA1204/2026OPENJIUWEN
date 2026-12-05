@@ -142,8 +142,8 @@ def check_reply(text: str, data: dict) -> str:
 
 async def finish(turn: Turn, speaker: Speaker | None) -> tuple[Session, dict]:
     data = turn.finish()
-    # 显式确认、保留和取消保留程序的确定性回执。
-    if speaker is None or data["action"] in {"local", "cancel"}:
+    # 确认、取消及权限说明直接使用程序答复，避免模型改写操作结果。
+    if speaker is None or data["action"] in {"local", "cancel", "approve"}:
         return turn.s, data
     try:
         text, receipt = await asyncio.wait_for(speaker(messages(turn, data)), timeout=20)

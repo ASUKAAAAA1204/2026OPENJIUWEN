@@ -102,6 +102,31 @@ def test_style_pause_resume_cancel_and_no_approval():
     assert not r["tools"] and not r["draft"] and s.cancelled
 
 
+def test_unsupported_approval_uses_local_reply_without_changing_draft():
+    s, original = ready()
+
+    async def scenario():
+        replies_requested = []
+
+        async def misleading_reply(_):
+            replies_requested.append(True)
+            return "我会先审批，再把公告发给客户。", {}
+
+        _, result = await run(
+            s, "帮我审批这份草稿，然后发出去", Sources.load(),
+            planner("approve"), misleading_reply,
+        )
+
+        assert not replies_requested
+        assert result["reply_source"] == "local"
+        assert "没有发布或审批权限" in result["reply"]
+        assert result["draft"] == original["draft"]
+        assert result["binding"] == original["binding"]
+        assert not result["tools"]
+
+    asyncio.run(scenario())
+
+
 def test_fact_only_request_removes_draft():
     s, _ = ready()
     s, r = turn(s, action="explain", goal="facts")

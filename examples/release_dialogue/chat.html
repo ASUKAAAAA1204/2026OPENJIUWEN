@@ -142,7 +142,7 @@ async function submit(value){
  try{
   const d=await post('/turn',{session:token,revision:rev,message});pending.remove();
   rev=d.revision;cancelled=d.stage==='已取消';dataView(d);
-  const source={model:'DeepSeek 生成答复',fallback:'本地备用答复',local:'本地确认'}[d.reply_source];
+  const source={model:'DeepSeek 生成答复',fallback:'本地备用答复',local:'本地答复'}[d.reply_source];
   const m=bubble('bot',d.reply,'第 '+rev+' 轮　·　'+source+(d.fallback_reason?'（'+d.fallback_reason+'）':''));
   if(!d.tools.length)put(m,'small','本轮没有新查询。');
   for(const tool of d.tools){
