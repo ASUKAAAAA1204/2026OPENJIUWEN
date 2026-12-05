@@ -13,7 +13,14 @@ from .references import KEY
 
 
 Focus = Literal["summary", "why", "evidence", "changes", "next", "acceptance",
-                "deployment", "reason", "cohort", "schedule", "feedback", "tools", "unknown"]
+                "deployment", "reason", "cohort", "schedule", "feedback", "tools",
+                "task", "followup", "unknown"]
+
+
+class FollowupContact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=24)
+    source: Literal["acceptance", "deployment"]
 
 
 class Plan(BaseModel):
@@ -28,6 +35,9 @@ class Plan(BaseModel):
     style: Literal["keep", "short", "friendly", "formal"]
     focus: Focus
     also: list[Focus] = Field(default_factory=list, max_length=2)
+    followup: FollowupContact | None = None
+    batch_unavailable: bool = False
+    forget_followup: bool = False
 
 
 SYSTEM = """你协助核查订单日期筛选 2.7 版的发布公告。根据会话摘要、最近问答和本轮输入，选择动作。
@@ -45,6 +55,13 @@ batch 仅填写当前消息中用户交来核查的发布批次，没有则填�
 或字母、数字、横线、下划线，最长 64 位，保留全部数字，英文字母大写。不许自行添加 R。
 结合上轮问题理解短回答。订单号、工单号、金额、日期、版本、比例、举例或否定的编号都不是查询请求。
 用户只想了解收到的线索、纠正编号类型、反问查询过程或请你组织提问时选 explain，不发起查询。
+如果用户明确说没有或暂时拿不到追加批次号，将 batch_unavailable 设为 true。即使同时要代写询问，
+也可以登记此信息。已有任务记忆仅用于理解上下文，不能用来新增或改写这两个字段。
+用户在本轮明确提供新的补证联系人时，可以输出 followup，例如
+{"name":"小舟","source":"deployment"}。source 用 acceptance（验收）或 deployment（发布批次），
+name 仅摘录原文里的称呼。只有明确是本任务的联系人才填写，闲聊、转述或否定时留空。
+用户明确要求不再保存或使用之前的补证联系人时设 forget_followup=true。给了新联系人时用 followup 替换。
+不需要更新时可省略 followup、batch_unavailable 和 forget_followup。
 first 优先查 acceptance（验收）或 deployment（生产开放范围）。无优先项可以留空。
 goal 单独提取最终目的，与眼前的 action 分开。即使先 check，只要希望将来满足条件后出公告，
 goal 就选 draft。只有明确撤回拟稿或明确不要草稿时使用 check 和 facts。
@@ -58,6 +75,9 @@ acceptance 验收是否通过、看测试结果。deployment 生产开放情况�
 reason 想知道发布方为什么选这个比例、人群或没向更多人开放，或提出猜测原因。
 why 想知道助手为什么不拟公告、是否满足拟稿条件。evidence 核查依据、比例出处、生效时间。
 feedback 评价助手重复、答非所问或啰嗦。tools 询问助手为何没重新查或怎样查。
+task 复述原任务、出稿条件、通知对象、长度或口吻。只问这些时使用 explain、goal=keep。
+followup 回顾要找的同事、待核实的资料，或沿用之前的称呼帮用户组织一句询问。使用 explain、goal=keep。
+用户要求询问里不写称呼或姓名时，使用 unknown，遵守省略称呼的要求。
 cohort 谁能用、具体名单、我能否使用。schedule 未来的扩量计划、何时全面开放。
 changes 比较新旧批次、取代关系或各自的开放比例。问谁在名单里才用 cohort。
 next 缺什么、怎么办。unknown 与业务相关但资料没有的其他细节。

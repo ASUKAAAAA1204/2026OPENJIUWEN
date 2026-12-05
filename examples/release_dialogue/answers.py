@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 LABELS = {"acceptance": "验收记录", "deployment": "生产记录"}
 RELEASE_TOPICS = {"deployment", "reason", "cohort", "schedule", "changes"}
-CHAT_TOPICS = {"feedback", "tools", "unknown"}
+CHAT_TOPICS = {"feedback", "tools", "task", "followup", "unknown"}
 
 
 def needed(topics: tuple[str, ...], s: Session) -> set[str]:
@@ -63,6 +63,21 @@ def answer_topic(s: Session, topic: str, refs: set[str]) -> str:
         previous = "、".join(LABELS[name] for name in s.last_tools)
         note = (f"上轮查了{previous}。" if previous else "上轮没有重新查询。") if s.turns else ""
         return note + "同一会话里，资料没变就沿用已核对的记录。补充新批次时会再查生产记录。"
+    if topic == "task":
+        memory = s.task_memory()
+        answer = (f"当前目标是{memory['goal']}。"
+                  f"出稿条件为{memory['draft_conditions']}。"
+                  f"公告面向{memory['audience']}，措辞要求为{memory['draft_style']}。")
+        if memory["pending_audience"]:
+            answer += f"改为{memory['pending_audience']}的请求仍等你确认。"
+        if memory["blocked_reason"]:
+            answer += memory["blocked_reason"]
+        return answer
+    if topic == "followup":
+        memory = s.task_memory()
+        if memory["contact"]:
+            return f"{memory['contact']}，方便帮忙核实{memory['contact_question']}吗？"
+        return "还没记下补证联系人的称呼。你可以告诉我要向谁确认。"
     if topic == "unknown":
         return "这两类记录没有足够信息回答这个问题。你想核实哪条具体说法？"
     if topic == "acceptance":

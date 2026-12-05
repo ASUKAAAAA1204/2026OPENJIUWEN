@@ -36,6 +36,8 @@ SYSTEM = """你是天序明衡发布核查助手。用自然的中文和用户�
 用户问决策原因、名单或未来时间，而记录没写时，直接说明资料缺少什么，不要编造。
 程序负责草稿和状态。只在草稿区有内容时才说有可预览的公告。没有足够依据时不要另写公告。
 用户只是反问或想组织核实问题时，不用反复说明草稿条件。读者变更需单独确认。
+任务记忆列出了正式保留的通知对象、出稿条件、措辞要求和补证线索。需要沿用称呼或补证内容时，
+优先使用其中的联系人和要问的资料。联系人是用户给的线索，不是查证结果或可代表审批的人。
 """
 
 
@@ -73,6 +75,7 @@ def messages(turn: Turn, data: dict) -> list[dict]:
         "当前草稿": data["draft"], "草稿有变动": data["draft_changed"], "状态": data["stage"],
         "未满足的条件": s.gap(), "用户说过无法提供批次": s.cannot_supply_ref,
         "可重查批次": data["retry_ref"],
+        "任务记忆": data["task_memory"],
         "本轮提示": turn.prefix + turn.answer,
         "已取得的记录": [{k: r[k] for k in ("ref", "status", "summary", "records")}
                          for r in data["evidence"]],
@@ -116,6 +119,9 @@ def check_reply(text: str, data: dict) -> str:
         return "回复不完整或过长"
     if "[[" in text or "]]" in text:
         return "回复引用了本轮不存在的依据"
+    contact = data.get("task_memory", {}).get("contact")
+    if data.get("topics") == ["followup"] and contact and contact not in text:
+        return "回复未沿用任务记忆里的补证联系人"
     upper = normalize(text)
     known = {item["ref"] for item in data["evidence"]}
     if data.get("retry_ref"):
@@ -142,8 +148,8 @@ def check_reply(text: str, data: dict) -> str:
 
 async def finish(turn: Turn, speaker: Speaker | None) -> tuple[Session, dict]:
     data = turn.finish()
-    # 确认、取消及权限说明直接使用程序答复，避免模型改写操作结果。
-    if speaker is None or data["action"] in {"local", "cancel", "approve"}:
+    # 操作回执和单独询问任务约定由程序回答。
+    if speaker is None or data["action"] in {"local", "cancel", "approve"} or turn.topics == ("task",):
         return turn.s, data
     try:
         text, receipt = await asyncio.wait_for(speaker(messages(turn, data)), timeout=20)

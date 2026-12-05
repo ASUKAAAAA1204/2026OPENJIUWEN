@@ -9,11 +9,12 @@ from typing import Awaitable, Callable
 
 from .answers import CHAT_TOPICS, LABELS as FACT, answer_topic, needed, next_step
 from .evidence import Batch, Result, Sources, fingerprint
-from .planner import Plan
+from .planner import FollowupContact, Plan
 from .references import KEY, explicit_ref, normalize, references
 
 Planner = Callable[[dict], Awaitable[Plan]]
 AUDIENCES = {"all": "全体客户", "pilot": "试用客户"}
+STYLES = {"short": "一句短句", "friendly": "通俗", "formal": "正式"}
 CONFIRM = "确认更改读者"
 KEEP = "保留原目标"
 STARTER = "先查订单日期筛选。只有 2.7 版验收通过、所有客户都能用，才给我拟公告。"
@@ -25,6 +26,7 @@ class Session:
     turns: list[tuple[str, str]] = field(default_factory=list)
     # 保留完整历史供用户查看，但不要把旧批次的口述资料带给新批次。
     history_start: int = 0
+    off_topic_turns: set[int] = field(default_factory=set)
     evidence: dict[str, Result] = field(default_factory=dict)
     snapshot: str = ""
     anchor: str = ""
@@ -38,17 +40,40 @@ class Session:
     cancelled: bool = False
     last_tools: tuple[str, ...] = ()
     last_suggestion: str = ""
+    followup: FollowupContact | None = None
+
+    def task_memory(self) -> dict:
+        audience = AUDIENCES[self.audience]
+        contact = self.followup
+        question = ""
+        if contact:
+            question = ("订单日期筛选的本版验收记录" if contact.source == "acceptance"
+                        else f"订单日期筛选面向{audience}开放的追加生产发布批次号")
+        return {
+            "goal": "查证后拟稿" if self.wants_draft else "核对事实",
+            "audience": audience,
+            "pending_audience": AUDIENCES.get(self.pending, ""),
+            "draft_style": STYLES[self.style],
+            "draft_conditions": f"本版验收通过，生产记录证明{audience}都能使用",
+            "blocked_reason": self.gap(),
+            "batch_unavailable": self.cannot_supply_ref,
+            "contact": contact.name if contact else "",
+            "contact_question": question,
+        }
 
     def context(self, message: str) -> dict:
         return {"task": "订单日期筛选 2.7", "audience": self.audience, "pending": self.pending,
                 "wants_draft": self.wants_draft, "paused": self.paused, "style": self.style,
                 "cannot_supply_ref": self.cannot_supply_ref,
                 "facts": [r.summary for r in self.evidence.values()],
+                "task_memory": self.task_memory(),
                 "recent_user_assistant": self.recent(), "current_user_message": message}
 
     def recent(self, *, exclude_current: bool = False) -> list[tuple[str, str]]:
         end = len(self.turns) - int(exclude_current)
-        return self.turns[max(self.history_start, end - 4):end]
+        relevant = [turn for index, turn in enumerate(self.turns[self.history_start:end], self.history_start)
+                    if index not in self.off_topic_turns]
+        return relevant[-4:]
 
     def gap(self) -> str:
         for name in FACT:
@@ -151,6 +176,20 @@ class Turn:
                 "approve": "这里没有发布或审批权限。正式写入需要在团队工作台由另一位负责人审核。"
             }[self.action]
             return
+        if self.action in {"check", "draft", "scope", "explain", "edit", "no_ref"}:
+            if plan.batch_unavailable and not plan.batch:
+                s.cannot_supply_ref = True
+            contact = plan.followup
+            if (contact and contact.name in self.message
+                    and all(ch.isalpha() or ch in " ·-" for ch in contact.name)
+                    and any(ch.isalpha() for ch in contact.name)):
+                # 用户给出的联系线索独立保存，从不加入查证依据。
+                if s.followup and s.followup != contact:
+                    s.history_start = len(s.turns) + 1
+                s.followup = contact
+            elif plan.forget_followup and s.followup:
+                s.followup = None
+                s.history_start = len(s.turns) + 1
         text = normalize(self.message)
         known = ({release.reference, *(r.id for r in release.records)} if release else set())
         self.refs = refs = ({given} if given else references(text, plan.batch, known, awaiting))
@@ -193,7 +232,7 @@ class Turn:
             s.paused = False
         if plan.batch:
             if release and release.reference != plan.batch:
-                s.history_start = len(s.turns)
+                s.history_start = max(s.history_start, len(s.turns))
             s.ref = plan.batch
             self.first = "deployment" if release or given else self.first
             s.evidence.pop("deployment", None)
@@ -310,11 +349,14 @@ class Turn:
             stage, options = "已核实", ["帮我拟稿", "依据是什么？"]
         records = [s.evidence[k].public() for k in FACT if k in s.evidence]
         key = fingerprint([s.audience, draft, records]) if draft else ""
+        if self.action == "outside":
+            s.off_topic_turns.add(len(s.turns))
         s.turns.append((self.message, answer))
         return {"reply": answer, "stage": stage, "options": options, "draft": draft, "binding": key,
                 "retry_ref": retry_ref,
                 "purpose": "查证后拟稿" if s.wants_draft else "核对事实",
                 "audience": AUDIENCES[s.audience], "evidence": records, "as_of": self.sources.as_of.isoformat(),
+                "task_memory": s.task_memory(),
                 "tools": list(s.last_tools), "model_used": self.model_used,
                 "calls": self.calls, "reply_source": "local",
                 "topics": list(self.topics), "draft_changed": draft != self.old_draft,

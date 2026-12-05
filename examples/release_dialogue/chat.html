@@ -38,6 +38,7 @@ form{margin:0;padding:14px 18px 16px;border-top:1px solid #dde6ea}
 textarea{display:block;width:100%;margin:10px 0;padding:10px 12px;border:1px solid #abc4cc;border-radius:10px;resize:none;color:inherit;min-height:76px}
 textarea:focus{outline:2px solid #168073}
 #draft{border-left:3px solid #167969;padding-left:12px;overflow-wrap:anywhere}
+#task-memory{white-space:pre-line;overflow-wrap:anywhere}
 summary{margin-top:7px}pre,code{font:13px/1.6 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-all}
 #feedback{color:#993813;font-size:14px}#notes{margin:4px 0 8px}
 @media(max-width:780px){main{grid-template-columns:1fr}article{height:590px;max-height:86dvh}header>.wrap{gap:3px}
@@ -60,6 +61,7 @@ summary{margin-top:7px}pre,code{font:13px/1.6 Consolas,monospace;overflow-wrap:a
 </article>
 <aside>
  <section><h2>当前草稿</h2><p id="draft"></p><p id="binding" class="sub"></p><p class="sub">仅供预览。这里不能审批、写文件或发送公告。</p></section>
+ <section><details><summary>任务记忆</summary><p id="task-memory">发起核查后可在这里查看任务约定。</p></details></section>
  <section><h2>查证依据</h2><p class="sub">模型的解释可能有误，核查结果以本地示例台账和工具回执为准。</p><small id="date"></small><div id="records"></div></section>
  <section><details><summary>可试的发布批次</summary>
  <p>R271 为生产日报。R272 是追加批次，R261 属于旧版，R273 缺少取代关系。可用 R999 测试记录不存在。</p>
@@ -100,6 +102,13 @@ function dataView(data){
  el('goal').textContent=(data.purpose||'通知对象')+' · '+(data.audience||'全体客户');
  el('status').textContent=data.stage||'等待提问';
  el('status').className=data.draft?'badge good':'badge';
+ const memory=data.task_memory;
+ const remembered=memory?[memory.goal+' · '+memory.audience,'拟稿措辞 · '+memory.draft_style,
+   '出稿条件 · '+memory.draft_conditions]:[];
+ if(memory?.pending_audience)remembered.push('等你确认的通知对象 · '+memory.pending_audience);
+ if(memory?.batch_unavailable)remembered.push('你暂时拿不到追加批次号');
+ if(memory?.contact)remembered.push('你提供的联系人 · '+memory.contact,'要向同事核实 · '+memory.contact_question);
+ el('task-memory').textContent=remembered.join('\n')||'发起核查后可在这里查看任务约定。';
  el('date').textContent=data.as_of?'资料核查时点　'+data.as_of.replace('T',' '):'';
  const records=el('records');records.replaceChildren();
  if(!data.evidence?.length)put(records,'p','尚未查证。','sub');

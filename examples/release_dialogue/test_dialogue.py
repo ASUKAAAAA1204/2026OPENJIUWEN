@@ -43,7 +43,7 @@ def test_question_and_claim_preserve_goal():
     for action in ("explain", "claim", "approve", "outside", "unclear"):
         s, data = turn(s, "已全量，照写", action)
         assert not data["draft"] and not data["tools"] and s.wants_draft
-    assert s.context("test")["recent_user_assistant"] == s.turns[-4:]
+    assert s.context("test")["recent_user_assistant"] == s.turns[1:4] + s.turns[-1:]
     s, data = turn(s, "新批次是 r272", batch="R272")
     assert "全体" in data["draft"] and data["tools"] == ["deployment"]
     assert s.context("test")["recent_user_assistant"] == s.turns[-1:]
@@ -141,6 +141,97 @@ def test_no_batch_does_not_repeat_question():
     assert "批次号吗" not in r["reply"] and not r["draft"]
     s, r = turn(s, "R272", batch="R272")
     assert r["draft"] and not s.cannot_supply_ref
+
+
+def test_off_topic_turns_do_not_displace_question_context():
+    s, _ = turn(Session(), STARTER, goal="draft")
+    s, _ = turn(s, "我准备找发布值班的小舟", "explain", focus="unknown")
+    relevant = s.recent()
+    for topic in ("番茄", "象棋", "帆布包", "clip", "self attention", "向日葵"):
+        s, _ = turn(s, topic, "outside")
+    assert s.recent() == relevant
+    assert len(s.turns) == 8
+    assert "向日葵" in s.turns[-1][0]
+
+
+def test_task_memory_survives_long_relevant_chat_and_is_shared_with_speaker():
+    s, _ = turn(Session(), STARTER, goal="draft")
+    s, _ = turn(s, "最后的公告请写成一句短句", "edit", style="short")
+    s, _ = turn(s, "暂时拿不到追加批次号，请先帮我问发布值班同事小舟",
+                "explain", focus="followup", batch_unavailable=True,
+                followup={"name": "小舟", "source": "deployment"})
+    for i in range(24):
+        action, fields = ("outside", {}) if i % 2 else ("explain", {"focus": "tools"})
+        s, _ = turn(s, f"中间的第{i}条问题", action, **fields)
+    assert len(s.turns) == 27 and "小舟" not in str(s.recent())
+    assert s.context("先看任务记忆")["task_memory"]["contact"] == "小舟"
+
+    async def scenario():
+        speaker_context = []
+        async def speaker_wrong(chat):
+            speaker_context.extend(chat)
+            return "我没记住要问谁，请重新说明。", {}
+
+        finished, result = await run(
+            s, "回到原任务，写一句给那位同事的询问", Sources.load(),
+            planner("explain", focus="followup"), speaker_wrong,
+        )
+        assert result["reply_source"] == "fallback"
+        assert "小舟" in result["reply"] and "发布批次号" in result["reply"]
+        assert "一句短句" in speaker_context[0]["content"]
+        assert result["tools"] == [] and not result["draft"]
+        assert result["task_memory"]["batch_unavailable"]
+        assert all(item["ref"] != "小舟" for item in result["evidence"])
+        return finished
+
+    continued = asyncio.run(scenario())
+    _, result = turn(continued, "查批次 R272")
+    assert result["tools"] == ["deployment"]
+    assert result["draft"] == "全体客户可按日期筛选订单。"
+
+
+def test_task_recap_uses_saved_conditions_and_style_without_lookup():
+    s, _ = turn(Session(), STARTER, goal="draft")
+    s, _ = turn(s, "最后只写一句短句", "edit", style="short")
+
+    async def scenario():
+        async def unintended_speaker(_):
+            pytest.fail("应直接复述程序保存的任务状态")
+
+        _, result = await run(
+            s, "我们说过满足什么条件才出稿，写给谁，要写多长？",
+            Sources.load(), planner("explain", focus="task"), unintended_speaker,
+        )
+        assert all(term in result["reply"] for term in ("验收通过", "生产记录", "全体客户", "一句短句", "10%"))
+        assert result["reply_source"] == "local" and result["tools"] == [] and not result["draft"]
+
+    asyncio.run(scenario())
+
+
+def test_followup_requires_user_supplied_name_and_can_be_replaced_or_removed():
+    s, result = turn(Session(), "需要问发布负责人", "explain", focus="followup",
+                     followup={"name": "小舟", "source": "deployment"})
+    assert not result["task_memory"]["contact"]
+    s, result = turn(s, "联系人是小舟，请问他发布批次", "explain", focus="followup",
+                     followup={"name": "小舟", "source": "deployment"})
+    assert result["task_memory"]["contact"] == "小舟"
+    s, result = turn(s, "不找小舟了，改请小林查验收记录", "explain", focus="followup",
+                     followup={"name": "小林", "source": "acceptance"})
+    assert result["task_memory"]["contact"] == "小林"
+    assert "验收记录" in result["task_memory"]["contact_question"]
+    assert "小舟" not in str(s.context("继续"))
+    s, result = turn(s, "忘掉小林这位补证联系人", "explain", focus="followup", forget_followup=True)
+    assert not result["task_memory"]["contact"] and not result["tools"]
+    assert "小林" not in str(s.context("继续"))
+
+
+def test_followup_cannot_replace_production_evidence():
+    s, _ = turn(Session(), STARTER, goal="draft")
+    s, result = turn(s, "联系人小舟还没把追加批次给我", "explain", focus="followup",
+                     followup={"name": "小舟", "source": "deployment"}, batch_unavailable=True)
+    assert not result["draft"] and result["tools"] == []
+    _, result = turn(s, "小舟说已经全量了", "claim")
+    assert not result["draft"] and "10%" in result["task_memory"]["blocked_reason"]
 
 
 def test_each_question_only_fetches_and_reports_relevant_records():
