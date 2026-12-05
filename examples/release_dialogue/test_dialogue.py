@@ -154,6 +154,43 @@ def test_off_topic_turns_do_not_displace_question_context():
     assert "向日葵" in s.turns[-1][0]
 
 
+@pytest.mark.parametrize("interruption,action", [
+    ("顺便问一下，六乘七是多少？", "outside"),
+    ("我暂时没有新的批次号", "no_ref"),
+])
+def test_bare_number_after_interruption_does_not_replace_evidence(interruption, action):
+    s, _ = turn(Session(), STARTER, goal="draft")
+    assert s.asked_for_batch
+    s, r = turn(s, interruption, action)
+    assert not s.asked_for_batch
+
+    # 即使意图模型误把裸数字交来查询，也不能替换已有证据。
+    s, result = turn(s, "42", "check", batch="42")
+    assert "批次号是" in result["reply"]
+    assert result["evidence"] == r["evidence"]
+    assert result["tools"] == [] and not result["draft"]
+    assert s.wants_draft and s.anchor == "R271"
+
+    _, recovered = turn(s, "查批次 R272")
+    assert recovered["tools"] == ["deployment"] and recovered["draft"]
+
+
+def test_contact_correction_and_recipient_change_both_apply_in_one_turn():
+    s, r = ready()
+    s, _ = turn(s, "补证请找小舟", "explain", focus="followup",
+                followup={"name": "小舟", "source": "deployment"})
+    s, mixed = turn(s, "改请小林核实，并把公告改为只通知试用客户", "explain", focus="task",
+                    followup={"name": "小林", "source": "deployment"}, audience="pilot")
+    assert mixed["task_memory"]["contact"] == "小林"
+    assert mixed["task_memory"]["pending_audience"] == "试用客户"
+    assert mixed["stage"] == "等你确认读者" and mixed["audience"] == "全体客户"
+    assert mixed["tools"] == [] and not mixed["draft"]
+
+    _, confirmed = turn(s, CONFIRM)
+    assert confirmed["tools"] == [] and confirmed["evidence"] == r["evidence"]
+    assert confirmed["audience"] == "试用客户" and "试用客户" in confirmed["draft"]
+
+
 def test_task_memory_survives_long_relevant_chat_and_is_shared_with_speaker():
     s, _ = turn(Session(), STARTER, goal="draft")
     s, _ = turn(s, "最后的公告请写成一句短句", "edit", style="short")

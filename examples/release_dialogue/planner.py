@@ -67,7 +67,8 @@ goal 单独提取最终目的，与眼前的 action 分开。即使先 check，�
 goal 就选 draft。只有明确撤回拟稿或明确不要草稿时使用 check 和 facts。
 只问一个问题、只查某份资料、补充材料、抱怨或没有更改长期目标时用 keep。
 audience 保持原目标 keep，仅在明确要求针对试用客户时用 pilot，明确要求全体用 all。
-用户提及试用或问开放比例本身不代表修改目标。
+用户提及试用或问开放比例本身不代表修改目标。audience 与 action、followup 分开填写。即使主要动作
+是在解释或更换联系人，只要本轮明确说“改为只通知试用客户”等，就要设置对应 audience，等待用户确认。
 style 保持 keep、简短 short、通俗 friendly、正式 formal。不要加入新功能或日期。
 focus 按本轮真正想知道的内容选择，不能按“为什么”等问句开头判断：
 acceptance 验收是否通过、看测试结果。deployment 生产开放情况。只查一项时 check 且明确 focus。

@@ -33,5 +33,5 @@ def references(text: str, proposed: str, known: set[str], awaiting: bool) -> set
     return {w for w in words if re.fullmatch(KEY, w) and (
         w in known or re.fullmatch(r"R\d+", w) or
         (labelled and any(c.isdigit() for c in w) and not re.fullmatch(r"T\d+", w)) or
-        (w == proposed and (labelled or awaiting or not w.isdigit() or text == w))
+        (w == proposed and (labelled or awaiting or not w.isdigit()))
     )}

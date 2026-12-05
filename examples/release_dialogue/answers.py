@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from .dialogue import Session
 
 LABELS = {"acceptance": "验收记录", "deployment": "生产记录"}
+BATCH_QUESTION = "有追加发布的批次号吗？"
 RELEASE_TOPICS = {"deployment", "reason", "cohort", "schedule", "changes"}
 CHAT_TOPICS = {"feedback", "tools", "task", "followup", "unknown"}
 
@@ -51,7 +52,7 @@ def next_step(s: Session) -> str:
         if can_narrow:
             return "想改为只通知试用客户，还是先暂停，等发布负责人核实？"
         return "可以先暂停，等发布负责人提供新的生产记录。"
-    return "有追加发布的批次号吗？" + ("也可以改为只通知试用客户。" if can_narrow else "")
+    return BATCH_QUESTION + ("也可以改为只通知试用客户。" if can_narrow else "")
 
 
 def answer_topic(s: Session, topic: str, refs: set[str]) -> str:

@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
-from .answers import CHAT_TOPICS, LABELS as FACT, answer_topic, needed, next_step
+from .answers import BATCH_QUESTION, CHAT_TOPICS, LABELS as FACT, answer_topic, needed, next_step
 from .evidence import Batch, Result, Sources, fingerprint
 from .planner import FollowupContact, Plan
 from .references import KEY, explicit_ref, normalize, references
@@ -40,6 +40,7 @@ class Session:
     cancelled: bool = False
     last_tools: tuple[str, ...] = ()
     last_suggestion: str = ""
+    asked_for_batch: bool = False
     followup: FollowupContact | None = None
 
     def task_memory(self) -> dict:
@@ -125,6 +126,7 @@ class Turn:
             self.s.history_start = len(self.s.turns)
             self.s.pending = ""
             self.s.last_suggestion = ""
+            self.s.asked_for_batch = False
             self.prefix = "资料已更新，之前的核查和草稿已失效。"
         self.s.snapshot = snap
 
@@ -146,7 +148,8 @@ class Turn:
             s.pending = ""
             return
         release = s.evidence.get("deployment")
-        awaiting = bool(release and s.gap() and not s.pending and not s.paused)
+        awaiting = bool(s.asked_for_batch and release and s.gap()
+                        and not (s.pending or s.paused or s.cannot_supply_ref))
         given = explicit_ref(self.message, awaiting)
         if given:
             if not re.fullmatch(KEY, given):
@@ -161,6 +164,11 @@ class Turn:
             if plan._receipt:
                 self.calls.append(plan._receipt)
         self.action, self.first = plan.action, plan.first or self.first
+        text = normalize(self.message)
+        if not given and re.fullmatch(r"[0-9]+", text.rstrip("。!")) and self.action != "outside":
+            self.action = "local"
+            self.answer = "单独的数字还无法确定是批次号。若要查生产台账，请发“批次号是”加完整编号。"
+            return
         if self.action == "cancel":
             s.cancelled, s.pending = True, ""
             self.answer = "任务已取消，当前草稿已撤回。没有写文件或发送公告。"
@@ -190,7 +198,13 @@ class Turn:
             elif plan.forget_followup and s.followup:
                 s.followup = None
                 s.history_start = len(s.turns) + 1
-        text = normalize(self.message)
+        if (plan.audience != "keep"
+                and self.action in {"check", "scope", "draft", "edit", "explain", "no_ref", "recheck", "resume"}):
+            proposed_reader = plan.audience if plan.audience != s.audience else ""
+            if (proposed_reader and proposed_reader != s.pending and self.action == "explain"
+                    and "task" not in (plan.focus, *plan.also)):
+                self.prefix += f"通知对象拟改为{AUDIENCES[proposed_reader]}，请先确认。"
+            s.pending = proposed_reader
         known = ({release.reference, *(r.id for r in release.records)} if release else set())
         self.refs = refs = ({given} if given else references(text, plan.batch, known, awaiting))
         if self.action == "recheck":
@@ -245,8 +259,6 @@ class Turn:
             s.wants_draft = True
         if plan.style != "keep" and self.action in {"check", "draft", "edit", "scope"}:
             s.style = plan.style
-        if self.action in {"check", "scope", "draft", "edit"} and plan.audience != "keep":
-            s.pending = plan.audience if plan.audience != s.audience else ""
         if self.action == "claim":
             self.prefix += "这条消息可以作为线索，不能代替生产记录。"
 
@@ -315,6 +327,7 @@ class Turn:
     def finish(self) -> dict:
         s = self.s
         answer = self.prefix + self._reply()
+        s.asked_for_batch = BATCH_QUESTION in answer
         draft = s.draft()
         s.last_tools = tuple(r.tool for r in self.observed)
         if not s.gap():
