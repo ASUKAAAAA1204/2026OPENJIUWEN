@@ -56,7 +56,7 @@ summary{margin-top:7px}pre,code{font:13px/1.6 Consolas,monospace;overflow-wrap:a
   <div id="hints"></div>
   <textarea id="message" rows="2" maxlength="500" aria-label="对话内容" placeholder="说说想查什么，也可以反问、补充编号或改需求"></textarea>
   <div id="feedback" role="status"></div>
-  <div class="row"><small>输入、近期对话和样本依据会发给 DeepSeek，每轮最多 2 次，按量计费。请勿输入敏感信息。</small><button id="send" disabled>发送</button></div>
+  <div class="row"><small>会向 DeepSeek 发送处理后的输入及所需上下文，每轮最多 2 次，按量计费。只用虚构资料。</small><button id="send" disabled>发送</button></div>
  </form>
 </article>
 <aside>
@@ -133,7 +133,7 @@ async function fresh(){
  if(busy)return;
  lock(true);
  try{
-  const data=await post('/new',{});
+  const data=await post('/new',token?{previous_session:token}:{});
   token=data.session;rev=0;cancelled=false;
   el('thread').replaceChildren();el('feedback').textContent='';
   el('model').textContent='openJiuwen '+data.sdk+'　·　'+data.model;

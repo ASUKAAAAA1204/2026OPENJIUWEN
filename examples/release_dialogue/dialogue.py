@@ -107,6 +107,7 @@ class Session:
 class Turn:
     def __init__(self, current: Session, message: str, sources: Sources):
         self.s = copy.deepcopy(current)
+        self.previous_contact = current.followup.name if current.followup else ""
         self.message = message
         self.sources = sources
         self.old_draft = current.draft()

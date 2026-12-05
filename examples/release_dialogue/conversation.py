@@ -7,6 +7,7 @@ import re
 from typing import Awaitable, Callable
 
 from assurance_ledger.rail.model_config import DeepSeekSettings
+from .privacy import CONTACT, model_text
 
 from .dialogue import AUDIENCES, Session, Turn
 from .planner import completion
@@ -38,7 +39,10 @@ SYSTEM = """你是天序明衡发布核查助手。用自然的中文和用户�
 用户只是反问或想组织核实问题时，不用反复说明草稿条件。读者变更需单独确认。
 任务记忆列出了正式保留的通知对象、出稿条件、措辞要求和补证线索。需要沿用称呼或补证内容时，
 优先使用其中的联系人和要问的资料。联系人是用户给的线索，不是查证结果或可代表审批的人。
+若要沿用联系人称呼，只在称呼处使用 [[CONTACT]]。本机会填入称呼。其余问题不用这个标记。
 """
+
+OUTSIDE_SYSTEM = "简短回答本轮问题。它与发布核查任务无关，原任务保留。内容中有遮盖标记时，保留隐私，不要猜测。"
 
 
 def configured_speaker(settings: DeepSeekSettings) -> Speaker:
@@ -61,12 +65,24 @@ def citations(data: dict) -> dict[str, str]:
 
 
 def render_citations(text: str, data: dict) -> str:
+    if data.get("action") == "outside":
+        return text
     refs = citations(data)
+    contact = data.get("task_memory", {}).get("contact")
+    if contact:
+        refs[CONTACT] = contact if "followup" in data.get("topics", []) else "补证联系人"
     return re.sub(r"\[\[[A-Z0-9]+\]\]", lambda m: refs.get(m[0], m[0]), text)
 
 
 def messages(turn: Turn, data: dict) -> list[dict]:
     s = turn.s
+    memory = data["task_memory"]
+    contact = memory["contact"]
+    contacts = (contact, turn.previous_contact)
+    question = {"role": "user", "content": model_text(turn.message, *contacts)}
+    if data["action"] == "outside":
+        return [{"role": "system", "content": OUTSIDE_SYSTEM}, question]
+
     queried = "、".join(r.reference for r in turn.observed)
     operation = ("已重新查询 " if data["action"] == "recheck" else "已查询 ") + queried
     state = {
@@ -75,8 +91,8 @@ def messages(turn: Turn, data: dict) -> list[dict]:
         "当前草稿": data["draft"], "草稿有变动": data["draft_changed"], "状态": data["stage"],
         "未满足的条件": s.gap(), "用户说过无法提供批次": s.cannot_supply_ref,
         "可重查批次": data["retry_ref"],
-        "任务记忆": data["task_memory"],
-        "本轮提示": turn.prefix + turn.answer,
+        "任务记忆": {**memory, "contact": CONTACT if contact else ""},
+        "本轮提示": model_text(turn.prefix + turn.answer, *contacts),
         "已取得的记录": [{k: r[k] for k in ("ref", "status", "summary", "records")}
                          for r in data["evidence"]],
     }
@@ -92,8 +108,9 @@ def messages(turn: Turn, data: dict) -> list[dict]:
     chat = [{"role": "system", "content": SYSTEM + json.dumps(state, ensure_ascii=False) + "\n" + hint}]
     # finish() 已追加本轮的本地备用说明。它不作为模型的答题模板或历史。
     for user, assistant in s.recent(exclude_current=True):
-        chat.extend([{"role": "user", "content": user}, {"role": "assistant", "content": assistant}])
-    chat.append({"role": "user", "content": turn.message})
+        chat.extend([{"role": "user", "content": model_text(user, *contacts)},
+                     {"role": "assistant", "content": model_text(assistant, *contacts)}])
+    chat.append(question)
     return chat
 
 

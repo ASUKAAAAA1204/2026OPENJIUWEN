@@ -4,12 +4,17 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock
 
 import httpx
 import pytest
 
+from assurance_ledger.rail.model_config import DeepSeekSettings
+
+from . import planner as model_planner
 from .agent import run
-from .conversation import check_reply, messages, render_citations
+from .conversation import check_reply, configured_speaker, messages, render_citations
 from .dialogue import CONFIRM, KEEP, STARTER, Session, Turn
 from .evidence import Sources
 from .planner import Plan
@@ -225,6 +230,61 @@ def test_task_memory_survives_long_relevant_chat_and_is_shared_with_speaker():
     _, result = turn(continued, "查批次 R272")
     assert result["tools"] == ["deployment"]
     assert result["draft"] == "全体客户可按日期筛选订单。"
+
+
+def test_outbound_model_requests_hide_known_contact_and_keep_off_topic_reply_separate(monkeypatch):
+    contact = "合成联系人庚"
+    phone = "19900000000"
+    credential = "sk-" + "X" * 24
+    email = "ｑａ＠ｅｘａｍｐｌｅ．ｉｎｖａｌｉｄ"
+    session, checked = ready()
+    session, _ = turn(session, f"补证可以问发布同事{contact}。", "explain", focus="followup",
+                      followup={"name": contact, "source": "deployment"})
+    session, _ = turn(session, f"保留原任务，测试电话 {phone} 和凭据 {credential}。",
+                      "explain", focus="tools")
+    request_bodies = []
+
+    async def create(**body):
+        request_bodies.append(body["messages"])
+        if body["response_format"]["type"] == "json_object":
+            question = json.loads(body["messages"][-1]["content"])["current_user_message"]
+            off_topic = question.startswith("帆布包")
+            answer = await planner("outside" if off_topic else "explain",
+                                   focus="unknown" if off_topic else "followup")({})
+            text = answer.model_dump_json()
+        elif body["messages"][-1]["content"].startswith("帆布包"):
+            text = "可以用软刷清洁。"
+        else:
+            text = "[[CONTACT]]，有覆盖全体客户的追加发布批次吗？"
+        choice = SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=text, tool_calls=None))
+        return SimpleNamespace(choices=[choice], model="fixture", id="local", usage=None)
+
+    client = MagicMock()
+    client.__aenter__.return_value = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(model_planner, "AsyncOpenAI", Mock(return_value=client))
+    monkeypatch.setattr(model_planner.httpx, "AsyncClient", Mock())
+    settings = DeepSeekSettings("test-only")
+    propose, speak = model_planner.configured(settings), configured_speaker(settings)
+
+    async def scenario():
+        updated, outside = await run(session, "帆布包怎么清洁？" + email, Sources.load(), propose, speak)
+        assert outside["reply"] == "可以用软刷清洁。" and outside["tools"] == []
+        assert outside["draft"] == checked["draft"] and outside["task_memory"]["contact"] == contact
+        _, followup = await run(updated, "回到发布任务，按原称呼再写一句询问。", Sources.load(), propose, speak)
+        assert followup["reply_source"] == "model" and contact in followup["reply"]
+        assert followup["tools"] == [] and followup["binding"] == outside["binding"]
+
+    asyncio.run(scenario())
+
+    planning, outside_reply, followup_planning, followup_reply = request_bodies
+    assert len(outside_reply) == 2 and "已隐藏邮箱" in outside_reply[-1]["content"]
+    assert all(value not in str(outside_reply) for value in ("R272", "全体客户", "任务记忆"))
+    planning_context = json.loads(planning[-1]["content"])
+    assert "〔已隐藏手机号〕" in str(planning_context["recent_user_assistant"])
+    assert "〔已隐藏访问凭据〕" in str(planning_context["recent_user_assistant"])
+    assert json.loads(followup_planning[-1]["content"])["task_memory"]["contact"] == "[[CONTACT]]"
+    assert "任务记忆" in followup_reply[0]["content"]
+    assert all(value not in str(request_bodies) for value in (contact, phone, credential, email, "qa@example.invalid"))
 
 
 def test_task_recap_uses_saved_conditions_and_style_without_lookup():
@@ -604,5 +664,14 @@ def test_web_isolation_and_retry():
             assert len(calls) == 2
             assert (await client.post("/turn", json={**payload, "message": "继续"})).status_code == 409
             assert (await client.post("/turn", json={**payload, "session": two})).json()["revision"] == 1
+            assert not calls[-1]["recent_user_assistant"]
+
+            replacement = await client.post("/new", json={"previous_session": one})
+            assert replacement.status_code == 200
+            three = replacement.json()["session"]
+            assert three not in {one, two}
+            assert (await client.post("/turn", json=payload)).status_code == 410
+            assert (await client.post("/turn", json={**payload, "session": two})).status_code == 200
+            assert (await client.post("/turn", json={**payload, "session": three})).json()["revision"] == 1
             assert not calls[-1]["recent_user_assistant"]
     asyncio.run(scenario())

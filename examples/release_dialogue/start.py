@@ -37,7 +37,7 @@ def main():
         sock.settimeout(1)
         if sock.connect_ex(("127.0.0.1", args.port)) == 0:
             parser.error("端口已有服务。请使用 --port 8099 等空闲端口，避免误用别人的账号。")
-    print("在线试用会把输入、近期问答、样本记录和当前草稿发给 DeepSeek。按量计费，只用虚构资料。")
+    print("在线试用会将处理后的输入及所需上下文发给 DeepSeek。按量计费，只用虚构资料。")
     print("正在加载官方 openJiuwen，首次启动可能需要一分钟。", flush=True)
     import uvicorn
 

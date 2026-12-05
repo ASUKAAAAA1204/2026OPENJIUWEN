@@ -9,6 +9,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from assurance_ledger.rail.model_config import DeepSeekSettings
+from .privacy import CONTACT, mask_private_values, model_text
 from .references import KEY
 
 
@@ -60,6 +61,7 @@ batch 仅填写当前消息中用户交来核查的发布批次，没有则填�
 用户在本轮明确提供新的补证联系人时，可以输出 followup，例如
 {"name":"小舟","source":"deployment"}。source 用 acceptance（验收）或 deployment（发布批次），
 name 仅摘录原文里的称呼。只有明确是本任务的联系人才填写，闲聊、转述或否定时留空。
+[[CONTACT]] 指本机已经记下的联系人。沿用旧联系人时不填写 followup，不要猜测其姓名。
 用户明确要求不再保存或使用之前的补证联系人时设 forget_followup=true。给了新联系人时用 followup 替换。
 不需要更新时可省略 followup、batch_unavailable 和 forget_followup。
 first 优先查 acceptance（验收）或 deployment（生产开放范围）。无优先项可以留空。
@@ -100,7 +102,8 @@ async def completion(settings: DeepSeekSettings, messages: list, phase: str) -> 
             model=settings.model, temperature=0 if planning else 0.35,
             max_tokens=min(settings.max_tokens, 256 if planning else 384),
             response_format={"type": "json_object" if planning else "text"},
-            messages=messages, extra_body={"thinking": {"type": "disabled"}},
+            messages=[{**message, "content": mask_private_values(message["content"])} for message in messages],
+            extra_body={"thinking": {"type": "disabled"}},
         )
     item, = response.choices
     receipt = {"phase": phase, "model": response.model, "id": response.id,
@@ -112,9 +115,18 @@ async def completion(settings: DeepSeekSettings, messages: list, phase: str) -> 
 
 def configured(settings: DeepSeekSettings):
     async def propose(context: dict) -> Plan:
+        memory = context["task_memory"]
+        contact = memory["contact"]
+        model_context = {
+            **context,
+            "task_memory": {**memory, "contact": CONTACT if contact else ""},
+            "recent_user_assistant": [(model_text(user, contact), model_text(reply, contact))
+                                      for user, reply in context["recent_user_assistant"]],
+            "current_user_message": model_text(context["current_user_message"], contact),
+        }
         text, receipt = await completion(settings, [
             {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": json.dumps(context, ensure_ascii=False)}], "plan")
+            {"role": "user", "content": json.dumps(model_context, ensure_ascii=False)}], "plan")
         plan = Plan.model_validate_json(text)
         plan._receipt = receipt
         return plan

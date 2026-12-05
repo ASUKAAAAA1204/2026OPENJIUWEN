@@ -27,6 +27,10 @@ class Message(BaseModel):
     message: str = Field(min_length=1, max_length=500)
 
 
+class NewConversation(BaseModel):
+    previous_session: str | None = Field(default=None, min_length=32, max_length=80)
+
+
 @dataclass
 class Chat:
     session: Session = field(default_factory=Session)
@@ -73,9 +77,11 @@ def create_app(propose: Planner, model: str, port: int, speaker: Speaker | None 
                 "generated_replies": speaker is not None}
 
     @app.post("/new")
-    async def new():
+    async def new(request: NewConversation | None = None):
         if busy.locked():
             raise HTTPException(409, "已有一轮正在核查，请稍后重试。")
+        if request and request.previous_session:
+            chats.pop(request.previous_session, None)
         for token, chat in list(chats.items()):
             if time.monotonic() - chat.touched > TTL:
                 del chats[token]
@@ -92,6 +98,7 @@ def create_app(propose: Planner, model: str, port: int, speaker: Speaker | None 
         async with busy:
             chat = chats.get(m.session)
             if not chat or time.monotonic() - chat.touched > TTL:
+                chats.pop(m.session, None)
                 raise HTTPException(410, "会话已过期，请点“新对话”。")
             try:
                 sources = Sources.load()
