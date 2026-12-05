@@ -3,14 +3,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
+from dataclasses import replace
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
 from assurance_ledger.adapters.base import Denied, IntentOutcome, TurnRequest
-from assurance_ledger.adapters.file_turn import FileAdapter, ModelStep, ModelTurnError, parse_step
+from assurance_ledger.adapters.file_turn import FileAdapter, ModelStep, ModelTurnError, deepseek_step, parse_step
 from assurance_ledger.ledger.canonical import digest_json
+from assurance_ledger.rail.model_config import DeepSeekSettings
 from assurance_ledger.workers.protocol import CentralError, WorkerHooks
 
 
@@ -52,6 +55,64 @@ def test_model_binds_the_operation_to_its_own_schema(tool, arguments, valid):
 
 def file_request(tmp_path):
     return TurnRequest("turn", "run", 1, "Delete memo.txt", "test", "workspace", str(tmp_path), "skill", "1")
+
+
+@pytest.mark.parametrize(("value", "kind"), [
+    ("privacy.fixture@example.invalid", "邮箱"),
+    ("邮箱：ｑａ＠ｅｘａｍｐｌｅ．ｉｎｖａｌｉｄ", "邮箱"),
+    ("+86 19900000000", "手机号"),
+    ("sk-" + "X" * 24, "访问凭据"),
+    ("github_pat_" + "X" * 28, "访问凭据"),
+    ("Bearer " + "X" * 24, "访问凭据"),
+])
+def test_private_task_stops_before_model_client_or_tool(tmp_path, monkeypatch, value, kind):
+    model_client = Mock(side_effect=AssertionError("model client must not be constructed"))
+    http_client = Mock(side_effect=AssertionError("HTTP client must not be constructed"))
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(APIError=RuntimeError, AsyncOpenAI=model_client))
+    monkeypatch.setattr("httpx.AsyncClient", http_client)
+
+    async def plan(task):
+        return await deepseek_step(DeepSeekSettings("test-only"), task, ("write_file",))
+
+    async def dispatch(turn_id, choose, handlers):
+        await choose()
+        pytest.fail("a private task must stop before selecting a tool")
+
+    hooks = SimpleNamespace(guarded_call=AsyncMock())
+    adapter = FileAdapter("test", "1", tmp_path, plan, dispatch)
+    request = replace(file_request(tmp_path), task="将以下内容写入 memo.txt：" + value)
+    result = asyncio.run(adapter.run_turn(request, hooks))
+
+    assert result.outcome == "failed" and kind in result.message
+    assert "占位符" in result.message and value not in result.message
+    assert not (tmp_path / "memo.txt").exists()
+    model_client.assert_not_called()
+    http_client.assert_not_called()
+    hooks.guarded_call.assert_not_called()
+
+
+def test_ordinary_task_keeps_exact_model_input_and_tool_schema(monkeypatch):
+    action = SimpleNamespace(type="function", id="call_test", function=SimpleNamespace(
+        name="write_file", arguments='{"path":"memo.txt","content":"R272"}'))
+    message = SimpleNamespace(content=None, tool_calls=[action])
+    completion = SimpleNamespace(model="fixture", choices=[SimpleNamespace(message=message, finish_reason="tool_calls")])
+    create = AsyncMock(return_value=completion)
+    client = MagicMock()
+    client.__aenter__.return_value = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setitem(sys.modules, "openai",
+                        SimpleNamespace(APIError=RuntimeError, AsyncOpenAI=Mock(return_value=client)))
+    monkeypatch.setattr("httpx.AsyncClient", Mock())
+    task = "把 R272 和编号 ORDER-19900000000 写进 memo.txt，注明邮箱占位符。"
+
+    step = asyncio.run(deepseek_step(DeepSeekSettings("test-only"), task, ("write_file",)))
+
+    assert step == ModelStep("fixture", "", "call_test", {"path": "memo.txt", "content": "R272"}, "write_file")
+    sent = create.await_args.kwargs
+    assert sent["messages"][-1] == {"role": "user", "content": task}
+    tool, = sent["tools"]
+    assert tool["function"]["name"] == "write_file"
+    assert set(tool["function"]["parameters"]["properties"]) == {"path", "content"}
+    assert sent["tool_choice"] == "auto"
 
 
 @pytest.mark.parametrize("mismatch", ["tool", "path"])
