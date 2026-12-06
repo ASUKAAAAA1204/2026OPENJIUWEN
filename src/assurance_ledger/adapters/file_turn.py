@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from ..ledger.canonical import digest_json, parse_json
 from ..rail.model_config import DeepSeekSettings, ModelConfigError, load_deepseek_settings
 from .base import AdapterUnavailable, TurnHooks, TurnRequest, TurnResult
+from .model_privacy import private_text_kinds
 from .tools import CommandLimits, guarded_delegate, guarded_execute
 from .workspace_tools import OPERATIONS, Destinations, WorkspaceExecutor
 INSTRUCTIONS = (
@@ -73,6 +74,13 @@ def parse_step(completion, tools: tuple[str, ...] | None = None) -> ModelStep:
 
 
 async def deepseek_step(settings: DeepSeekSettings, task: str, tools: tuple[str, ...]) -> ModelStep:
+    # Keep the original operation intact. The user can retry with a task safe to send.
+    private_kinds = private_text_kinds(task)
+    if private_kinds:
+        raise ModelTurnError(
+            f"任务内容含{'、'.join(private_kinds)}，已在发送模型前暂停。请使用占位符或业务代号后重试。"
+        )
+
     import httpx
     from openai import APIError, AsyncOpenAI
 
