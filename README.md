@@ -80,7 +80,7 @@ flowchart LR
 | 管理计算 | C 新增 `evaluation/management.py`，提供版本快照/比较、显式规则的发布评估、显式费率卡的债务估价；真实服务授权与发布另需接线 |
 | 债务模块 | B 的 v2.7 投影按 high/mid/low 加权、消解只追加；C 的 `ledger/debt_tracker.py` 仍为旧 CU 模型，持久化接线待联调 |
 | 后端平台 | main 已合并 FastAPI 中央服务、SQLite 主账本、单写者队列、本地账号/CSRF、审批、SSE、导出与接口文档；三框架受控工具与 worker 原生委派已接入 |
-| Studio UI | 已有 v2.7 工作台与前端契约；本次未修改 `ui/`，界面联调需按 `docs/api/generated/reference.md` 接入 |
+| Studio UI | Agent 对话为默认入口，支持会话持久化、原位审批、停止当前轮与逐轮账本跳转；已完成轮次作为历史上下文随轮次下发。`npm run verify` 覆盖八页 × 四档性能。 |
 | 测试 | 新增 Python core/SDK 两个独立 CI profile，各固定 nodeid 连跑三轮；平台 API 另有 `tests/platform` 与 `platform-api` CI job |
 | 文档构建 | PRD PDF 与架构图均可由脚本重复生成 |
 
@@ -169,7 +169,7 @@ python build/design/gen_arch.py
 
 ### Studio UI
 
-根目录已包含 Studio 源码，可使用以下入口；尚未完成 v2.7 接线：
+根目录已包含 Studio 源码，工作台经中央服务接口接入：
 
 ```bash
 cd ui

@@ -30,5 +30,7 @@
 - 会话历史接入模型：已完成轮次的用户原文与助手正文（附本轮工具名）写入上下文快照，随领取下发；失败或未知轮次不进入上下文；窗口 20 条消息、8000 字符。
 - 历史与当前任务共用发送前隐私检查，命中邮箱、手机号或访问凭据时整轮暂停并且不构造模型客户端。
 - 回归：`tests/platform tests/contracts` 360 passed / 1 skipped；全量 Python 1266 passed（其余 2 failed + 14 errors 为当前环境缺 `openjiuwen`，SDK 环境单独 128 passed）；前端 `npm run verify` 退出 0，172 单测、128 浏览器用例、八页 × 四档性能通过。
+- 冻结回归：1092 个固定 nodeid 连跑三轮，每轮 1089 通过、3 登记跳过、0 失败，源码与依赖指纹一致（`outputs/a-review-20261207-r2`）。首轮第三轮出现临时目录 `PermissionError`，单测复跑通过，失败报告保留在 `outputs/a-review-20261207`。
+- 恢复与延迟：worker 退出后 59.922 秒形成 UNKNOWN_OUTCOME；Gate P95 0.4285ms、意图落账 P95 14.333ms、结果落账 P95 11.243ms。
 
 未关闭：跨轮在线模型验收、网络远端 Git、Narrator 实际读屏、C2 数据缺口。本轮未推送。

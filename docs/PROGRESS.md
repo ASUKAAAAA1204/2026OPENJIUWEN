@@ -408,7 +408,7 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 
 **产出**：schema v5（`agent_conversation_contexts`，只可追加；兼容已执行旧 v4 的本地库）；`TurnRequest.history`、服务端装配与窗口截断、worker 载荷校验、`deepseek_step` 历史消息与隐私拦截；对话页文案更新；性能矩阵扩为八页 × 四档。
 
-**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；全量 1266 passed，2 failed + 14 errors 均为当前环境缺 `openjiuwen`，在 SDK 环境 `fixtures/a_acceptance` 128 passed；前端 `npm run verify` 退出 0（类型、Lint、样式、契约、172 单测、生产构建、体积预算、128 浏览器用例、八页四档性能）。
+**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；全量 1266 passed，2 failed + 14 errors 均为当前环境缺 `openjiuwen`，在 SDK 环境 `fixtures/a_acceptance` 128 passed；前端 `npm run verify` 退出 0（类型、Lint、样式、契约、172 单测、生产构建、体积预算、128 浏览器用例、八页四档性能）。A 的 Python 3.12 锁定冻结三轮 PASS：1092 个固定 nodeid，每轮 1089 通过、3 登记跳过、0 失败，源码与依赖指纹一致（`outputs/a-review-20261207-r2/summary.json`）。首次冻结第三轮出现 1 个 setup 级 `PermissionError`（临时目录），单测复跑通过，失败报告保留在 `outputs/a-review-20261207`，不将重跑结果写成首轮即通过。A 的进程级恢复探针在 worker 退出后 59.922 秒落定 UNKNOWN_OUTCOME（`outputs/a-recovery-20261207/probe.log`）；B 的本机规则测量 Gate P95 0.4285ms、意图落账 P95 14.333ms、结果落账 P95 11.243ms（`outputs/b-bench-20261207/bench.json`）。
 
 **边界**：本轮未推送、未开 PR；跨轮在线模型验收、网络远端 Git、Narrator 实际读屏仍未关闭；C2 的 typed debt 无损映射与孤儿断言分母仍阻塞。
 
