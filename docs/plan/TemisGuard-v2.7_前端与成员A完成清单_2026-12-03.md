@@ -38,11 +38,17 @@
 ## 2026-12-07 C2 孤儿断言分母（D 侧）
 
 - 引擎输出 `decision_scope_count = 真实决策 + 无归属断言`；孤儿不伪造决策 ID。评估 API 保留含孤儿断言的运行；管理快照投影与前端 `sample_runs` 契约改用范围计数核对证据类分母，样本列表标注“含无归属断言”。
-- 验证：`tests/platform tests/contracts` 360 passed / 1 skipped；`tests` 全量 1089 passed / 3 skipped；冻结三轮 1092 nodeid 每轮 1089 通过、3 跳过、0 失败（当前源码指纹 `outputs/a-review-20261207-r4/summary.json`，C2 改动后的首轮通过记录 `outputs/a-review-20261207-r3b/summary.json`；未设 `PYTHONPATH=src` 的首轮环境失败报告见 `outputs/a-review-20261207-r3`）；前端 173 单测、128 浏览器用例、八页四档性能、构建与预算通过。
+- 验证：`tests/platform tests/contracts` 360 passed / 1 skipped；`tests` 全量 1089 passed / 3 skipped；冻结三轮 1092 nodeid 每轮 1089 通过、3 跳过、0 失败（当前源码指纹 `outputs/a-review-20261207-r5/summary.json`，C2 改动后的首轮通过记录 `outputs/a-review-20261207-r3b/summary.json`；未设 `PYTHONPATH=src` 的首轮环境失败报告见 `outputs/a-review-20261207-r3`）；前端 173 单测、128 浏览器用例、八页四档性能、构建与预算通过。
 - 未推送。C2 的 A 侧 typed debt 无损映射仍待 A 提供映射事实。
 
 ## 2026-12-07 D3 生命周期与备份恢复（本地部分）
 
 - 新增 `scripts/verify_platform_lifecycle.py`：独立配置与端口，三轮启动/健康检查/优雅停止 + 备份恢复校验；不启动 worker、不联网。
 - 证据：`outputs/d3-lifecycle-20261207-r3/summary.json`，3/3 轮 healthy，启动 1.156–1.218 s，停止 0.14–0.204 s，端口释放；恢复库 `integrity_check=ok`、schema 5、29 表行数一致、SHA-256 相同。
-- 未关闭：Docker 守护进程未运行，镜像级三轮、干净环境安装、CI 失败注入、无密钥交付包。未推送。
+- 未关闭：Docker 守护进程未运行，镜像级三轮、干净环境安装、CI 失败注入。未推送。
+
+## 2026-12-07 D3 无密钥交付包
+
+- 新增 `scripts/build_delivery_package.py`：仅打包 Git 跟踪文件，跳过密钥文件名，逐文件扫描 PEM/OpenAI/GitHub/AWS/Bearer 特征，输出确定性 ZIP、清单与扫描报告；占位符单独记录。
+- 证据：`outputs/delivery-20261207/`，源提交 `67ba5ed`，2091 文件、103,140,225 字节、ZIP 可读、`secret_hits=[]`，仅 1 条已声明占位符；无跳过文件。
+- 未推送。
