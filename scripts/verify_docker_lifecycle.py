@@ -21,14 +21,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXIT_PASS = 0
 EXIT_FAIL = 3
-BASE_URL = "http://127.0.0.1:8080"
 APP_IMAGE = "temisguard/app:v2.7"
 
 
-def _run(args: list[str], timeout: int = 600) -> subprocess.CompletedProcess:
+def _compose(project: str, override: Path | None, args: list[str],
+             timeout: int = 600) -> subprocess.CompletedProcess:
+    files: list[str] = []
+    if override is not None:
+        files = ["-f", str(ROOT / "docker-compose.yml"), "-f", str(override)]
     return subprocess.run(
-        ["docker-compose", *args], cwd=str(ROOT), capture_output=True,
-        text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        ["docker-compose", *files, "-p", project, *args], cwd=str(ROOT),
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=timeout)
 
 
 def _docker(args: list[str], timeout: int = 120) -> subprocess.CompletedProcess:
@@ -37,9 +41,9 @@ def _docker(args: list[str], timeout: int = 120) -> subprocess.CompletedProcess:
         text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
 
-def _get(path: str) -> tuple[int, str]:
+def _get(base: str, path: str) -> tuple[int, str]:
     try:
-        with urllib.request.urlopen(f"{BASE_URL}{path}", timeout=5) as response:
+        with urllib.request.urlopen(f"{base}{path}", timeout=5) as response:
             return response.status, response.read(4096).decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         return error.code, error.read(4096).decode("utf-8", "replace")
@@ -54,8 +58,8 @@ def _container_health(project: str) -> dict[str, str]:
     return status
 
 
-def _service_status(project: str) -> list[dict]:
-    result = _run(["ps", "--format", "json"])
+def _service_status(project: str, override: Path) -> list[dict]:
+    result = _compose(project, override, ["ps", "--format", "json"])
     if result.returncode != 0:
         return []
     rows = []
@@ -78,24 +82,29 @@ def _project_containers(project: str) -> list[str]:
     return [line for line in result.stdout.splitlines() if line.strip()]
 
 
-def _cycle(project: str, round_no: int) -> dict:
+def _cycle(project: str, override: Path, base: str, round_no: int) -> dict:
     started = time.monotonic()
-    up = _run(["-p", project, "up", "-d", "--wait"], timeout=900)
+    up = _compose(project, override, ["up", "-d", "--wait"], timeout=900)
     up_seconds = round(time.monotonic() - started, 2)
     record: dict = {
         "round": round_no,
         "up_exit": up.returncode,
         "up_seconds": up_seconds,
-        "services": _service_status(project),
+        "services": _service_status(project, override),
         "health": _container_health(project),
     }
     if up.returncode != 0:
-        record.update({"status": "FAIL", "stderr": up.stderr[-2000:]})
+        failed_down = _compose(project, override, ["down"], timeout=300)
+        record.update({
+            "status": "FAIL",
+            "cleanup_exit": failed_down.returncode,
+            "stderr": up.stderr[-2000:],
+        })
         return record
 
-    healthz = _get("/healthz")
-    readyz = _get("/readyz")
-    index = _get("/")
+    healthz = _get(base, "/healthz")
+    readyz = _get(base, "/readyz")
+    index = _get(base, "/")
     record.update({
         "http_healthz": {"status": healthz[0], "body": healthz[1][:300]},
         "http_readyz": {"status": readyz[0], "body": readyz[1][:600]},
@@ -104,7 +113,7 @@ def _cycle(project: str, round_no: int) -> dict:
     })
 
     stopped = time.monotonic()
-    down = _run(["-p", project, "down"], timeout=300)
+    down = _compose(project, override, ["down"], timeout=300)
     down_seconds = round(time.monotonic() - stopped, 2)
     remaining = _project_containers(project)
     record.update({
@@ -153,6 +162,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="verify_docker_lifecycle")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--project", default="temis-d3-20261207")
+    parser.add_argument("--web-port", type=int, default=18080,
+                        help="宿主机回环端口；默认 18080 避开本机其他 8080 服务")
     parser.add_argument("--rounds", type=int, default=3, choices=[1, 2, 3])
     args = parser.parse_args(argv)
     destination = args.output.resolve()
@@ -161,11 +172,22 @@ def main(argv: list[str] | None = None) -> int:
         print(f"证据目录非空：{destination}", file=sys.stderr)
         return EXIT_FAIL
 
+    override = destination / "compose.override.yml"
+    override.write_text(
+        "services:\n"
+        "  app:\n"
+        "    environment:\n"
+        f"      TEMIS_PUBLIC_ORIGIN: \"http://127.0.0.1:{args.web_port}\"\n"
+        "  web:\n"
+        "    ports: !override\n"
+        f"      - \"127.0.0.1:{args.web_port}:8080\"\n",
+        encoding="utf-8", newline="\n")
+    base = f"http://127.0.0.1:{args.web_port}"
     docker = _docker(["info", "--format", "{{.ServerVersion}}"])
-    compose = _run(["version"])
+    compose = _compose(args.project, override, ["version"])
     records = []
     for index in range(1, args.rounds + 1):
-        records.append(_cycle(args.project, index))
+        records.append(_cycle(args.project, override, base, index))
         if records[-1]["status"] != "PASS":
             break
     volume = _volume_probe(args.project) if len(records) == args.rounds else {}

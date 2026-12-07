@@ -430,7 +430,15 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 
 **证据**：`outputs/d3-lifecycle-20261207-r3/summary.json` 三轮均 healthy，启动 1.156–1.218 s，优雅停止 0.14–0.204 s，日志含 `Application shutdown complete` 且端口释放；备份/恢复 `integrity_check=ok`、`schema_version=5`、29 张表行数一致、两侧 SHA-256 相同。未启动 worker 时 `/readyz` 为 503，但 `database_writable` 与 `schema_current` 为 true，已在脚本中单独核对。
 
-**边界**：本机 Docker 守护进程未运行，镜像级三轮、干净环境安装与 CI 失败注入仍无法在本机验证；未推送。
+**边界**：撰写本节时本机 Docker 守护进程未运行；Docker 恢复后的镜像级证据见下节。未推送。
+
+### 2026-12-07 D3 容器镜像与干净环境（Docker 恢复后）
+
+**内容**：用 Git 跟踪文件树作为构建上下文生成 `temisguard/app:v2.7` 与 `temisguard/web:v2.7`（构建上下文排除无法访问的测试临时目录）；新增 `scripts/verify_docker_lifecycle.py`，以独立 compose 项目完成三轮 `up --wait → 容器健康 → HTTP 探针 → down`，并在停止后从命名卷读取 schema。宿主 8080 被其他项目占用，演练用 `127.0.0.1:18080` 覆盖端口并同步 `TEMIS_PUBLIC_ORIGIN`。
+
+**证据**：`outputs/d3-docker-20261207-r3/summary.json` 三轮均 PASS：up 12.91–12.99 s、down 1.89–1.98 s，app/web 均 healthy，`/healthz` 200，首页 200 且含应用标记，停止后无残留容器，数据卷 schema 5。`/readyz` 503 且 `worker_registered=false`、`database_writable/schema_current=true`，与镜像不启动框架 worker 的设计一致。干净容器证据：`outputs/d3-docker-20261207-r3/clean-env-worker.json`，`python:3.12-slim` 中安装 `.[api,ledger_crypto]` 后 worker 入口正常输出 `--framework` 用法。
+
+**边界**：CI 失败注入仍需托管 CI 运行环境；镜像按设计不包含三框架 SDK worker；未推送。
 
 ### 2026-12-07 D3 无密钥交付包
 
