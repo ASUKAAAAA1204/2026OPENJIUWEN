@@ -420,7 +420,7 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 
 **产出**：`engine/v27/readings.py`、`readings/service.py`、`evaluation/management.py`、`ui/src/components/workbench/evaluations.ts`、`EvaluationPanel.vue`、`docs/api/v27-evaluation-frontend-contract.md`；B/C/平台/前端各层对应测试。
 
-**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；B/C 根模块 226 passed；`tests` 全量 1089 passed / 3 skipped。冻结三轮 1092 个固定 nodeid 每轮 1089 通过、3 登记跳过、0 失败，身份与源码指纹一致（当前源码指纹见 `outputs/a-review-20261207-r5/summary.json`；C2 改动后的首轮通过记录为 `outputs/a-review-20261207-r3b/summary.json`）。前端 typecheck、ESLint、Stylelint、契约校验、173 单测、生产构建、体积预算、128 浏览器用例、八页四档性能全部通过。首轮冻结在未设置 `PYTHONPATH=src` 时子进程缺 `assurance_ledger`，1 项环境失败；失败报告保留在 `outputs/a-review-20261207-r3`，未将修正后的重跑写成首轮即通过。
+**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；B/C 根模块 226 passed；`tests` 全量 1089 passed / 3 skipped。冻结三轮 1092 个固定 nodeid 每轮 1089 通过、3 登记跳过、0 失败，身份与源码指纹一致（当前源码指纹见 `outputs/a-review-20261207-r6/summary.json`；C2 改动后的首轮通过记录为 `outputs/a-review-20261207-r3b/summary.json`）。前端 typecheck、ESLint、Stylelint、契约校验、173 单测、生产构建、体积预算、128 浏览器用例、八页四档性能全部通过。首轮冻结在未设置 `PYTHONPATH=src` 时子进程缺 `assurance_ledger`，1 项环境失败；失败报告保留在 `outputs/a-review-20261207-r3`，未将修正后的重跑写成首轮即通过。
 
 **边界**：未推送；未把本项写成三类标记与快照回放的 M5 验收；C2 的 A 侧 typed debt 无损映射仍待 A 提供映射事实。
 
@@ -444,6 +444,6 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 
 **内容**：新增 `scripts/build_delivery_package.py`，仅打包 Git 跟踪文件（跳过 `.env`、私钥/证书、密钥文件名），逐文件扫描私钥 PEM、OpenAI/GitHub/AWS 凭据与 Bearer 值，生成确定性 ZIP、`manifest.json` 与 `secret-scan.json`；占位符（含 `not-a-real`、`example` 等标记）单独记录，不计为真实凭据。
 
-**证据**：`outputs/delivery-20261207/` 由 `67ba5ed` 构建，2091 个文件、包内 103,140,225 字节、ZIP 可读；`secret_hits=[]`，仅 1 条已声明占位符 `fixtures/a_capture/test_model_setup.py`（`sk-offline-test-not-a-real-key`）；`skipped_sensitive_names=[]`。
+**证据**：`outputs/delivery-20261207-r2/` 由 `e2e189a` 构建，2092 个文件、包内 103,151,573 字节、ZIP 可读；`secret_hits=[]`，2 条已声明占位符（`fixtures/a_capture/test_model_setup.py` 与 `docs/PROGRESS.md` 中的 `sk-offline-test-not-a-real-key` 引用）；`skipped_sensitive_names=[]`。
 
 **边界**：交付包不含未跟踪文件与 `outputs/`，不替代 Docker 镜像或干净环境安装验收；未推送。
