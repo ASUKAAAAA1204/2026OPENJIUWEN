@@ -52,7 +52,8 @@
 - 由 Git 跟踪文件树构建 `temisguard/app:v2.7` 与 `temisguard/web:v2.7`；新增 `scripts/verify_docker_lifecycle.py`，独立 compose 项目三轮 `up --wait → 健康 → HTTP 探针 → down`，停止后从命名卷读取 schema。
 - 证据：`outputs/d3-docker-20261207-r3/summary.json`，3/3 轮 PASS，up 12.91–12.99 s、down 1.89–1.98 s，app/web healthy，`/healthz` 200，停止后无残留容器，卷 schema 5；宿主 8080 被其他项目占用，演练用 18080 覆盖并同步 `TEMIS_PUBLIC_ORIGIN`。
 - 干净环境：`outputs/d3-docker-20261207-r3/clean-env-worker.json`，`python:3.12-slim` 安装 `.[api,ledger_crypto]` 后 worker 入口正常。
-- 未关闭：CI 失败注入；镜像按设计不含三框架 SDK worker。未推送。
+- CI 失败注入（本地）：按工作流同一命令注入失败测试，退出 1（`1 failed, 232 passed, 1 skipped`）；清理后复跑退出 0（`232 passed, 1 skipped`）。证据 `outputs/d3-docker-20261207-r3/ci-failure-injection.json`。托管 GitHub Actions 红色构建仍未触发。
+- 未关闭：托管 CI 红色构建；镜像按设计不含三框架 SDK worker。未推送。
 
 ## 2026-12-07 D3 无密钥交付包
 

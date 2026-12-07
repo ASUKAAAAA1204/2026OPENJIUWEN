@@ -438,7 +438,15 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 
 **证据**：`outputs/d3-docker-20261207-r3/summary.json` 三轮均 PASS：up 12.91–12.99 s、down 1.89–1.98 s，app/web 均 healthy，`/healthz` 200，首页 200 且含应用标记，停止后无残留容器，数据卷 schema 5。`/readyz` 503 且 `worker_registered=false`、`database_writable/schema_current=true`，与镜像不启动框架 worker 的设计一致。干净容器证据：`outputs/d3-docker-20261207-r3/clean-env-worker.json`，`python:3.12-slim` 中安装 `.[api,ledger_crypto]` 后 worker 入口正常输出 `--framework` 用法。
 
-**边界**：CI 失败注入仍需托管 CI 运行环境；镜像按设计不包含三框架 SDK worker；未推送。
+**边界**：CI 失败注入已在本地按同一命令完成负向验证；托管 GitHub Actions 的红色构建仍未触发（如需线上证据需可写远端与 Actions 运行）。镜像按设计不包含三框架 SDK worker；未推送。
+
+### 2026-12-07 D3 CI 门禁失败注入（本地）
+
+**内容**：按 `.github/workflows/python-verify.yml` 的同一条命令 `python -m pytest tests/platform -q` 注入一个必然失败的临时测试，确认门禁返回非零；随后删除注入文件并复跑确认恢复。
+
+**证据**：`outputs/d3-docker-20261207-r3/ci-failure-injection.json`。注入轮退出 1，`1 failed, 232 passed, 1 skipped`；清理后复跑退出 0，`232 passed, 1 skipped`；注入文件 SHA-256 与内容已记录，清理后 Git 无残留。
+
+**边界**：这是本地门禁传播验证，不等同于托管 CI 的红色构建记录；未推送。
 
 ### 2026-12-07 D3 无密钥交付包
 
