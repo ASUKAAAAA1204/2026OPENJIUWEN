@@ -413,3 +413,13 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 **边界**：本轮未推送、未开 PR；跨轮在线模型验收、网络远端 Git、Narrator 实际读屏仍未关闭；C2 的 typed debt 无损映射与孤儿断言分母仍阻塞。
 
 **下一步**：推送并按最新 main 重建 PR；在授权范围内跑三框架跨轮追问与工具追问；补 C2 契约后关闭评测缺口。
+
+### 2026-12-07 C2 孤儿断言分母保真（D 侧）
+
+**内容**：`compute_run` 增加 `decision_scope_count`，显式表达“真实决策 + 无归属断言”的读数分母；不把孤儿伪造成决策 ID。评估 API 不再因孤儿断言静默丢弃整次运行，管理快照投影与前端 `sample_runs` 契约改为用范围计数核对证据类分母，并在样本列表标注“含无归属断言”。C2 的 A 侧 typed debt 无损映射仍需 A 提供映射事实。
+
+**产出**：`engine/v27/readings.py`、`readings/service.py`、`evaluation/management.py`、`ui/src/components/workbench/evaluations.ts`、`EvaluationPanel.vue`、`docs/api/v27-evaluation-frontend-contract.md`；B/C/平台/前端各层对应测试。
+
+**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；B/C 根模块 226 passed；`tests` 全量 1089 passed / 3 skipped。冻结三轮 1092 个固定 nodeid 每轮 1089 通过、3 登记跳过、0 失败，身份与源码指纹一致（`outputs/a-review-20261207-r3b/summary.json`）。前端 typecheck、ESLint、Stylelint、契约校验、173 单测、生产构建、体积预算、128 浏览器用例、八页四档性能全部通过。首轮冻结在未设置 `PYTHONPATH=src` 时子进程缺 `assurance_ledger`，1 项环境失败；失败报告保留在 `outputs/a-review-20261207-r3`，未将修正后的重跑写成首轮即通过。
+
+**边界**：未推送；未把本项写成三类标记与快照回放的 M5 验收；C2 的 A 侧 typed debt 无损映射仍待 A 提供映射事实。

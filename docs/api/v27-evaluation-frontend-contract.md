@@ -24,7 +24,7 @@
 
 - `policy_version`、`whitelist_version`、`whitelist_classes`：该组样本的统一策略与白名单口径。服务端必须先分组，不能将不同策略版本的运行混为一个可比较版本。
 - `aggregate`：引擎 `aggregate_skill` 的输出投影，保留 `schema_version=temisguard-b-v2.7`、Skill/版本、总快照数、不同运行数、有效运行数、样本数、白名单类别数、样本运行 ID、状态及八项聚合读数。
-- `sample_runs`：与样本运行 ID 顺序完全一致的 `compute_run` 投影。包括运行/Skill/版本绑定、closed、完成时间、有效标记、白名单决策数、决策 ID、决策类和八项运行读数。服务端应只返回访问者被授权查看的评估及样本，不得靠客户端过滤实现数据隔离。
+- `sample_runs`：与样本运行 ID 顺序完全一致的 `compute_run` 投影。包括运行/Skill/版本绑定、closed、完成时间、有效标记、白名单决策数、决策 ID、决策范围计数、决策类和八项运行读数。`decision_scope_count` 是证据类读数的分母范围：真实决策数加上无归属断言（孤儿）占位；孤儿不伪造决策 ID，因此该值可大于 `decision_ids.length`，前端以它核对分母而不是用决策 ID 数。服务端不得因孤儿断言静默丢弃整次运行。服务端应只返回访问者被授权查看的评估及样本，不得靠客户端过滤实现数据隔离。
 
 精确 TypeScript 结构见 `ui/src/components/workbench/evaluations.ts`。债务在此处只投影 weighted_value/unresolved_count；原始条目及传播历史由债务服务提供，不能由评估页自行改写。
 
@@ -34,7 +34,7 @@
 
 只有样本数至少5且白名单类别至少3时返回 `status='ok'` 和聚合值；否则 `status='样本不足'`、`aggregated_readings=null`。前端核对样本绑定、计数、顺序和均值；最新窗口完整性、证据真实性及所有权仍由服务端权威核验。
 
-七项运行比例保留 numerator/denominator/value/status。分母0必须 value=null、NOT_APPLICABLE；缺证据保留在复现分母内。聚合是适用运行的等权平均，附 runs_considered，不池化决策分子分母。复现率另附 evaluable_coverage。
+七项运行比例保留 numerator/denominator/value/status。分母0必须 value=null、NOT_APPLICABLE；缺证据保留在复现分母内。声明、证据、复现、新鲜度与标记密度的分母为 `decision_scope_count`，其中包含无归属断言；规则回放与处置执行只统计各自适用决策，分母不得大于范围计数。聚合是适用运行的等权平均，附 runs_considered，不池化决策分子分母。复现率另附 evaluable_coverage。
 
 债务运行值为非负整数加权值和未消解条目数；Skill 聚合展示两者的每运行均值，允许小数，不显示为百分比。权重按原始等级1/2/3计算。
 

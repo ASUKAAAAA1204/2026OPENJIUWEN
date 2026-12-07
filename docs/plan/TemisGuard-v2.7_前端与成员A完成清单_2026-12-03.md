@@ -33,4 +33,10 @@
 - 冻结回归：1092 个固定 nodeid 连跑三轮，每轮 1089 通过、3 登记跳过、0 失败，源码与依赖指纹一致（`outputs/a-review-20261207-r2`）。首轮第三轮出现临时目录 `PermissionError`，单测复跑通过，失败报告保留在 `outputs/a-review-20261207`。
 - 恢复与延迟：worker 退出后 59.922 秒形成 UNKNOWN_OUTCOME；Gate P95 0.4285ms、意图落账 P95 14.333ms、结果落账 P95 11.243ms。
 
-未关闭：跨轮在线模型验收、网络远端 Git、Narrator 实际读屏、C2 数据缺口。本轮未推送。
+未关闭：跨轮在线模型验收、网络远端 Git、Narrator 实际读屏、C2 的 A 侧 typed debt 无损映射。C2 的 D 侧孤儿断言分母已补：`compute_run` 输出 `decision_scope_count`，评估 API 不再静默丢弃含孤儿断言的运行，管理快照与前端契约按范围计数核对分母。本轮未推送。
+
+## 2026-12-07 C2 孤儿断言分母（D 侧）
+
+- 引擎输出 `decision_scope_count = 真实决策 + 无归属断言`；孤儿不伪造决策 ID。评估 API 保留含孤儿断言的运行；管理快照投影与前端 `sample_runs` 契约改用范围计数核对证据类分母，样本列表标注“含无归属断言”。
+- 验证：`tests/platform tests/contracts` 360 passed / 1 skipped；`tests` 全量 1089 passed / 3 skipped；冻结三轮 1092 nodeid 每轮 1089 通过、3 跳过、0 失败（`outputs/a-review-20261207-r3b/summary.json`；未设 `PYTHONPATH=src` 的首轮环境失败报告见 `outputs/a-review-20261207-r3`）；前端 173 单测、128 浏览器用例、八页四档性能、构建与预算通过。
+- 未推送。C2 的 A 侧 typed debt 无损映射仍待 A 提供映射事实。

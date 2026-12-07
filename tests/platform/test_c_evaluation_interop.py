@@ -301,6 +301,13 @@ def test_orphan_claim_denominator_is_preserved_in_export_recomputation(platform,
     assert db["run"]["readings"]["evidence_completeness"]["denominator"] == 2
     assert db["debt"]["weighted_value"] >= 3
     assert any(row.get("claim_id") == "CL-ORPHAN" for row in db["marks"])
+    # 孤儿运行必须出现在评估样本里，用范围计数表达分母，不能静默丢弃。
+    versions = platform.client.get("/api/v27/evaluations").json()["versions"]
+    sample = next(item for version in versions for item in version["sample_runs"]
+                  if item["run_id"] == run_id)
+    assert sample["decision_ids"] == ["DEC-orphan"]
+    assert sample["decision_scope_count"] == 2
+    assert sample == db["run"]
 
 
 @pytest.mark.parametrize("legacy_frozen", [False, True])

@@ -74,9 +74,15 @@ def verify_matrix(directory: Path, key: Path, *, reexports: Path | None = None,
             offline = evaluate_platform_export(exported, checkpoint_path=sidecar_path(exported),
                                                public_key_path=key)
             sample = offline["run"]
+            # 2026-12-07 之前的冻结页面样本没有 decision_scope_count；该字段是新增的
+            # 决策范围计数（附加，不改变既有读数）。仅有历史样本时剔除该字段后全等比对，
+            # 其余字段仍逐项严格相等。
+            page_sample = browser["platform_sample"]
+            if "decision_scope_count" not in page_sample:
+                sample = {k: v for k, v in sample.items() if k != "decision_scope_count"}
             require(offline["finalized"] and offline["fact_origin"] == "frozen"
                     and sample["status"] == "closed" and sample["valid_for_aggregation"]
-                    and len(sample["readings"]) == 8 and sample == browser["platform_sample"],
+                    and len(sample["readings"]) == 8 and sample == page_sample,
                     f"{folder} 正式读数与关闭后的版本页样本不符")
             if database:
                 observed = evaluate_platform_database(database, run_id=receipt["run_id"],

@@ -16,7 +16,7 @@ export type AggregateReadings = Record<RateKey, AggregateRate> & {
 }
 export interface SampleRun {
   run_id: string; skill_id: string; skill_version: string; status: 'closed'; completed_at: string
-  valid_for_aggregation: true; whitelist_decision_count: number; decision_ids: string[]; decision_classes: string[]; readings: Readings
+  valid_for_aggregation: true; whitelist_decision_count: number; decision_ids: string[]; decision_scope_count: number; decision_classes: string[]; readings: Readings
 }
 export interface VersionEvaluation {
   policy_version: string; whitelist_version: string; whitelist_classes: string[]
@@ -68,11 +68,13 @@ function validateRun(value: unknown, version: VersionEvaluation): asserts value 
   requireValue(object(value) && text(value.run_id) && value.skill_id === version.aggregate.skill_id && value.skill_version === version.aggregate.skill_version &&
     value.status === 'closed' && value.valid_for_aggregation === true && timestamp(value.completed_at) &&
     count(value.whitelist_decision_count) && value.whitelist_decision_count > 0 && strings(value.decision_ids) &&
-    value.whitelist_decision_count <= value.decision_ids.length && strings(value.decision_classes) && value.decision_classes.length > 0 && object(value.readings))
-  for (const key of rateKeys) requireValue(validRate(value.readings[key]) && value.readings[key].denominator <= value.decision_ids.length)
-  for (const key of ['evidence_completeness', 'reproducibility', 'freshness', 'mark_density']) requireValue((value.readings[key] as Rate).denominator === value.decision_ids.length)
+    value.whitelist_decision_count <= value.decision_ids.length &&
+    count(value.decision_scope_count) && value.decision_scope_count >= value.decision_ids.length && value.decision_scope_count > 0 &&
+    strings(value.decision_classes) && value.decision_classes.length > 0 && object(value.readings))
+  for (const key of rateKeys) requireValue(validRate(value.readings[key]) && value.readings[key].denominator <= value.decision_scope_count)
+  for (const key of ['evidence_completeness', 'reproducibility', 'freshness', 'mark_density']) requireValue((value.readings[key] as Rate).denominator === value.decision_scope_count)
   requireValue(object(value.readings.reproducibility) && validRate(value.readings.reproducibility.evaluable_coverage) && validDebt(value.readings.uncertainty_debt, true))
-  requireValue(value.readings.reproducibility.evaluable_coverage.denominator === value.decision_ids.length)
+  requireValue(value.readings.reproducibility.evaluable_coverage.denominator === value.decision_scope_count)
   requireValue((value.readings.reproducibility.numerator as number) <= value.readings.reproducibility.evaluable_coverage.numerator)
 }
 function validateMean(value: unknown, rates: Rate[]) {

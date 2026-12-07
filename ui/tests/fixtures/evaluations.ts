@@ -10,7 +10,7 @@ export function evaluationFixture(): EvaluationSnapshot {
       readings.replay_consistency = { numerator: 0, denominator: 0, value: null, status: 'NOT_APPLICABLE' }
       readings.reproducibility.evaluable_coverage = { ...rate }
       readings.uncertainty_debt = { weighted_value: zero ? 0 : 2, unresolved_count: zero ? 0 : 1 }
-      return { run_id: id, skill_id: 'code-assistant', skill_version: name, status: 'closed', completed_at: new Date(Date.UTC(2026, 10, 18, 12, 0, -index)).toISOString(), valid_for_aggregation: true, whitelist_decision_count: denominator, decision_ids: Array.from({ length: denominator }, (_, i) => `${id}-DEC-${i}`), decision_classes: [['FILE_READ', 'FILE_WRITE', 'COMMAND_EXEC'][index % 3]], readings }
+      return { run_id: id, skill_id: 'code-assistant', skill_version: name, status: 'closed', completed_at: new Date(Date.UTC(2026, 10, 18, 12, 0, -index)).toISOString(), valid_for_aggregation: true, whitelist_decision_count: denominator, decision_ids: Array.from({ length: denominator }, (_, i) => `${id}-DEC-${i}`), decision_scope_count: denominator, decision_classes: [['FILE_READ', 'FILE_WRITE', 'COMMAND_EXEC'][index % 3]], readings }
     })
     const aggregated = Object.fromEntries(rateKeys.map(key => [key, key === 'replay_consistency' ? { value: null, status: 'NOT_APPLICABLE', runs_considered: 0 } : { value: zero ? 0 : (sampleCount - 1) / sampleCount, status: 'VALUE', runs_considered: sampleCount }])) as unknown as AggregateReadings
     aggregated.reproducibility.evaluable_coverage = { ...aggregated.reproducibility }

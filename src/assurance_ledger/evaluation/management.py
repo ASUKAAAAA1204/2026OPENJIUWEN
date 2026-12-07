@@ -319,11 +319,13 @@ def _project_run_rate(reading: Mapping) -> dict:
 
 
 def _project_sample_run(output: Mapping) -> dict:
-    if output["readings"]["evidence_completeness"]["denominator"] != len(output["decision_ids"]):
-        # The existing UI contract counts scope via decision_ids. B deliberately
-        # keeps orphan claims in metric denominators; do not silently drop them
-        # or fabricate real decision identities to produce an accepted UI shape.
-        raise ValueError("orphan decision scope is not representable by the current UI sample contract")
+    # ``decision_scope_count`` counts real decisions plus unowned (orphan)
+    # claim scopes. B keeps orphan claims in metric denominators on purpose,
+    # so the sample must carry that scope explicitly instead of pretending the
+    # denominator equals ``len(decision_ids)`` or fabricating decision IDs.
+    scope = output["decision_scope_count"]
+    if scope < len(output["decision_ids"]):
+        raise ValueError("decision_scope_count 小于真实决策数，拒绝投影")
     readings: dict[str, Any] = {}
     for name in RATE_NAMES:
         reading = output["readings"][name]
@@ -347,6 +349,7 @@ def _project_sample_run(output: Mapping) -> dict:
         "valid_for_aggregation": output["valid_for_aggregation"],
         "whitelist_decision_count": output["whitelist_decision_count"],
         "decision_ids": list(output["decision_ids"]),
+        "decision_scope_count": scope,
         "decision_classes": list(output["decision_classes"]),
         "readings": readings,
     }

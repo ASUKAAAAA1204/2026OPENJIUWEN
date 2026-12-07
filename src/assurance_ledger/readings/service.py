@@ -418,9 +418,8 @@ def evaluation_groups(db: sqlite3.Connection, *, user: Any, config: Any,
             raise ProjectionError(f"运行 {run['run_id']} 读数无法计算：{error}") from error
         if not output["valid_for_aggregation"]:
             continue
-        # 前端评估契约要求证据类分母等于决策数；孤儿标记由债务/复核接口承担
-        if output["readings"]["evidence_completeness"]["denominator"] != len(output["decision_ids"]):
-            continue
+        # 孤儿断言保留在读数分母中（见 compute_run 的 decision_scope_count），
+        # 不能静默丢弃整次运行，否则债务与分母在评估页失真。
         key = (run["skill_id"], run["skill_version"], run["policy_version"],
                run["whitelist_version"])
         groups.setdefault(key, []).append((run, output))

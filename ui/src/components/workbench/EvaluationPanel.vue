@@ -127,8 +127,8 @@ function managementCanExecute(key: 'release_gate' | 'remediation_quote' | 'versi
       <section class="detail-panel">
         <h2>样本与聚合依据</h2>
         <p class="muted">最近 20 次有效运行，等权平均；至少 5 次运行且覆盖至少 3 个决策类后，才展示 Skill 聚合读数。</p>
-        <details class="reading-explanation"><summary>哪些运行可以计入样本？</summary><p>至少包含 1 个白名单决策的运行才有效。决策按标识去重并计入所属运行；无自身决策的纯编排运行不计入样本。</p><p>比例读数分母为 0 时记为不适用，不参与聚合。不确定债务展示每运行的平均加权值与平均未消解条目数。当前会话预览不计入真实样本。</p></details>
-        <details v-if="current?.sample_runs.length" class="reading-explanation"><summary>查看纳入的 {{ current.aggregate.sample_run_count }} 次运行</summary><ol class="evaluation-samples"><li v-for="run in current.sample_runs" :key="run.run_id"><button class="text-action" @click="scope = run.run_id">{{ run.run_id }}</button><span>{{ new Date(run.completed_at).toLocaleString('zh-CN', { hour12: false }) }} · {{ run.whitelist_decision_count }} 个白名单决策</span></li></ol></details>
+        <details class="reading-explanation"><summary>哪些运行可以计入样本？</summary><p>至少包含 1 个白名单决策的运行才有效。决策按标识去重并计入所属运行；无自身决策的纯编排运行不计入样本。</p><p>无归属断言的决策范围计入分母，这类运行仍保留在样本内，不以丢弃运行掩盖分母。</p><p>比例读数分母为 0 时记为不适用，不参与聚合。不确定债务展示每运行的平均加权值与平均未消解条目数。当前会话预览不计入真实样本。</p></details>
+        <details v-if="current?.sample_runs.length" class="reading-explanation"><summary>查看纳入的 {{ current.aggregate.sample_run_count }} 次运行</summary><ol class="evaluation-samples"><li v-for="run in current.sample_runs" :key="run.run_id"><button class="text-action" @click="scope = run.run_id">{{ run.run_id }}</button><span>{{ new Date(run.completed_at).toLocaleString('zh-CN', { hour12: false }) }} · {{ run.whitelist_decision_count }} 个白名单决策 · 决策范围 {{ run.decision_scope_count }}{{ run.decision_scope_count > run.decision_ids.length ? '（含无归属断言）' : '' }}</span></li></ol></details>
       </section>
       <section class="detail-panel evaluation-comparison">
         <div class="section-heading"><h2>版本对比</h2><span class="outline-label">{{ comparisonStatus }}</span></div>
