@@ -144,10 +144,28 @@ def claim_turn(writer, config: PlatformConfig, *, worker: sqlite3.Row,
         turn = turns.require_turn(db, candidate["turn_id"])
         run = lifecycle.require_run(db, turn["run_id"])
         workspace = config.workspace(run.workspace_id)
+        history = []
+        context_row = db.execute(
+            "SELECT messages_json FROM agent_conversation_contexts WHERE turn_id=?",
+            (turn["turn_id"],)).fetchone()
+        if context_row is not None:
+            try:
+                messages = json.loads(context_row["messages_json"])
+            except (TypeError, ValueError):
+                raise ExecutionConflict("对话上下文快照损坏") from None
+            if not isinstance(messages, list):
+                raise ExecutionConflict("对话上下文快照损坏")
+            for item in messages:
+                if (not isinstance(item, dict) or set(item) != {"role", "content"}
+                        or item["role"] not in ("user", "assistant")
+                        or not isinstance(item["content"], str)):
+                    raise ExecutionConflict("对话上下文快照损坏")
+                history.append({"role": item["role"], "content": item["content"]})
         return {
             "turn_id": turn["turn_id"], "run_id": run.run_id,
             "segment": turn["segment"], "request_id": turn["request_id"],
             "task": run.title, "framework": run.framework,
+            "history": history,
             "workspace_id": run.workspace_id,
             "workspace_path": str(workspace.path) if workspace else "",
             "skill_id": run.skill_id, "skill_version": run.skill_version,
@@ -289,9 +307,9 @@ def recover_stale_turns(writer, journal, config: PlatformConfig, *,
         ).fetchall()
         recovered = []
         for turn in rows:
-            # An unclaimed turn has no worker heartbeat by design. Give it
-            # time to be picked up; if it expires, no worker could have executed it.
-            if turn["status"] == "starting" and turn["worker_id"] is None:
+            # 未领取的 turn 没有心跳，按创建时间留认领窗口；窗口耗尽说明没有
+            # worker 执行过，记已知失败而不是结果未知，避免虚增复核队列。
+            if turn["worker_id"] is None:
                 if datetime.fromisoformat(turn["created_at"]) > cutoff:
                     continue
                 turns.append_turn_event(

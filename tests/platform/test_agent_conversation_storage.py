@@ -10,9 +10,13 @@ def test_v3_upgrade_creates_conversation_tables_without_changing_existing_turn_c
         db.execute("PRAGMA foreign_keys=ON")
         assert apply_migrations(db, statements=MIGRATIONS[:3]) == 3
         before = db.execute("PRAGMA table_info(turns)").fetchall()
-        assert apply_migrations(db) == apply_migrations(db) == 4
+        assert apply_migrations(db) == apply_migrations(db) == 5
         assert db.execute("PRAGMA table_info(turns)").fetchall() == before
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        tables = {row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        assert {"agent_conversations", "agent_conversation_rounds",
+                "agent_conversation_contexts", "delegations"} <= tables
 
 
 def test_round_binds_the_exact_run_and_turn_and_preserves_original_message(platform):

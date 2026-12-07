@@ -139,3 +139,74 @@ def test_worker_protocol_guarded_flow(tmp_path):
     assert decision["gate"] == "ASK"
     assert decision["status"] == "ALLOWED"
     assert decision["evidence_ref"]
+
+
+async def _delegate_flow(base: Path) -> dict:
+    config = _config(base)
+    app = create_app(config)
+    async with app.router.lifespan_context(app):
+        state = app.state.platform
+        user = create_user(state.writer, username="admin",
+                           password="password123", display_name="Admin",
+                           role="platform_admin")
+        admin = {"user_id": user["user_id"], "role": "platform_admin"}
+        transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 50000))
+        client = CentralClient("http://testserver",
+                               bootstrap_token="boot-token",
+                               transport=transport)
+        registration = await client.register(
+            "openJiuwen", "0.1.20.post1", capabilities={"guarded_call": True})
+        with read_connection(config.database) as db:
+            context = lifecycle.run_context(db, config, admin)
+        receipt = lifecycle.create_run(
+            state.writer, state.store, config, user=admin,
+            payload={
+                "task_id": "delegate-task", "title": "Delegate",
+                "workspace_id": "workspace", "framework": "openJiuwen",
+                "skill_id": "code-assistant", "skill_version": "1.0.0",
+                "expected_context_revision": context["revision"],
+                "request_id": "create-delegate",
+            },
+            request_id="create-delegate")
+        run_id = receipt["snapshot"]["run"]["id"]
+        with read_connection(config.database) as db:
+            run = lifecycle.get_run(db, run_id)
+            revision = execution.execution_state(db, run, 1)["revision"]
+        execution.start_turn(
+            state.writer, config, user=admin, run_id=run_id,
+            payload={"expected_segment": 1,
+                     "expected_execution_revision": revision},
+            request_id="exec-delegate")
+        try:
+            turn = await client.claim(registration["worker_id"])
+            assert turn and turn["turn_id"]
+            hooks = WorkerHooks(client, turn["turn_id"], run_id, 1)
+            await hooks.turn_started()
+            outcome = await hooks.guarded_call(
+                "delegate_task", {"task": "子任务"}, "delegate",
+                decision_id="DEC-DELEGATE")
+            assert outcome.execute is True
+            child = await hooks.create_child_run(outcome.decision_id, "子任务")
+            assert child["created"] is True and child["parent_run_id"] == run_id
+            await hooks.report_result(
+                outcome.decision_id, outcome.attempt_id, "EXEC_FINISHED",
+                "委派完成", evidence={"model_id": "test-model"},
+                output=child)
+            await client.finish(turn["turn_id"], "completed", "open", "")
+            with read_connection(config.database) as db:
+                run = lifecycle.get_run(db, run_id)
+                snapshot = audit.audit_snapshot(db, run)
+        finally:
+            await client.close()
+        return {"child": child, "audit": snapshot, "run_id": run_id}
+
+
+def test_worker_protocol_creates_child_run(tmp_path):
+    result = asyncio.run(_delegate_flow(tmp_path))
+    child = result["child"]
+    assert child["parent_decision_id"] == "DEC-DELEGATE"
+    assert child["depth"] == 2
+    assert result["audit"]["child_run_ids"] == [child["child_run_id"]]
+    decision = result["audit"]["decisions"][0]
+    assert decision["class"] == "delegate"
+    assert decision["status"] == "ALLOWED"

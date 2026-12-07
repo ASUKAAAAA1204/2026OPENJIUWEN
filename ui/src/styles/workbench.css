@@ -56,10 +56,10 @@
   outline-offset: 3px;
 }
 .workbench-nav {
-  flex-shrink: 0;
   position: sticky;
   top: 0;
   align-self: flex-start;
+  flex-shrink: 0;
   height: 100dvh;
   box-sizing: border-box;
   overflow-y: auto;
@@ -67,9 +67,23 @@
   flex-direction: column;
   width: 232px;
   padding: 28px 16px 22px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(60, 60, 67, 0.18) transparent;
   background: rgba(255, 255, 255, 0.82);
   border-right: 1px solid rgba(60, 60, 67, 0.12);
   backdrop-filter: blur(20px);
+  z-index: 5;
+}
+.workbench-nav::-webkit-scrollbar {
+  width: 6px;
+}
+.workbench-nav::-webkit-scrollbar-thumb {
+  background: rgba(60, 60, 67, 0.18);
+  border-radius: 999px;
+}
+.workbench-nav::-webkit-scrollbar-track {
+  background: transparent;
 }
 .brand {
   display: flex;
@@ -668,8 +682,9 @@
   }
   .workbench-nav {
     position: static;
+    align-self: stretch;
     height: auto;
-    overflow-y: visible;
+    overflow: visible;
     width: 100%;
     padding: 16px;
     border-right: 0;

@@ -1,4 +1,4 @@
-"""Check one signed openJiuwen release-note approval against the reviewer's expected file."""
+"""Check one signed release-note approval against the reviewer's expected file."""
 from __future__ import annotations
 
 import argparse
@@ -9,9 +9,11 @@ from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(1, str(ROOT))
 
 from assurance_ledger.ledger.canonical import digest_json
 from assurance_ledger.ledger.export_checkpoint import load_public_key, read_sidecar, sidecar_path, verify_export_file
+from scripts.verify_b_demo_evidence import FRAMEWORKS
 
 
 def require(condition: bool, detail: str) -> None:
@@ -27,7 +29,8 @@ def note_digest(filename: str, content: str) -> str:
 
 
 def verify_note(export: Path, public_key: Path, run_id: str, filename: str, content: str,
-                expect: str, workspace: Path | None = None, *, separate_reviewer: bool = False) -> dict:
+                expect: str, workspace: Path | None = None, *, separate_reviewer: bool = False,
+                framework: str = "jiuwen", require_closed: bool = False) -> dict:
     digest = note_digest(filename, content)
     require(expect in ("approve", "reject", "timeout"), "预期决定须为 approve、reject 或 timeout")
     approved = expect == "approve"
@@ -39,8 +42,9 @@ def verify_note(export: Path, public_key: Path, run_id: str, filename: str, cont
     headers = [row["run"] for row in records if row["record_type"] == "run"]
     require(signed["run_id"] == run_id and all(row["run_id"] == run_id for row in records),
             "与工作台记录的运行编号不符")
-    require(len(headers) == 1 and headers[0]["framework"] == "openJiuwen" and headers[0]["segment"] == 1,
-            "本案例需要一条单段 openJiuwen 运行")
+    require(framework in FRAMEWORKS and len(headers) == 1 and headers[0]["framework"] == FRAMEWORKS[framework]
+            and headers[0]["segment"] == 1, "账本的框架或运行段号与本次案例不符")
+    run = headers[0]
     bodies = [row["body"] for row in records if row["record_type"] == "event"]
     creations = [b for b in bodies if b.get("registry_event") == "RUN_CREATED"]
     require(len(creations) == 1 and creations[0]["run_id"] == run_id and creations[0]["owner_user_id"],
@@ -51,6 +55,12 @@ def verify_note(export: Path, public_key: Path, run_id: str, filename: str, cont
     if approved:
         expected += ["EXEC_STARTED", "EXEC_FINISHED"]
     require([e["type"] for e in events] == expected, "实际审批、执行顺序或次数与预期不符")
+    if require_closed:
+        closes = [b for b in bodies if b.get("registry_event") == "RUN_CLOSED"]
+        require(run["state"] == "closed" and run["closed_at"] and len(closes) == 1
+                and (closes[0]["run_id"], closes[0]["segment"]) == (run_id, run["segment"])
+                and bodies.index(decisions[-1]) < bodies.index(closes[0]),
+                "缺少本轮执行结束后关闭同一运行的签名记录")
     gate, request, answer = events[:3]
     intent = gate["intent"]
     decision = intent["decision_id"]
@@ -100,6 +110,8 @@ def verify_note(export: Path, public_key: Path, run_id: str, filename: str, cont
             require(not target.exists(), "未获准写入的新文件名已存在")
             disk = "absent"
     return {"run_id": run_id, "decision_id": decision, "approval_id": record["approval_id"],
+            "task_id": run["task_id"], "framework": run["framework"], "run_state": run["state"],
+            "closed_at": run["closed_at"],
             "outcome": expect, "args_digest": digest, "execution_count": int(approved), "model_on_receipt": model,
             "separate_accounts": distinct, "disk_observation": disk,
             "export_sha256": signed["sha256"], "signed_events": signed["event_count"]}
@@ -117,6 +129,8 @@ def main(argv=None) -> int:
     verify.add_argument("--public-key", type=Path, required=True, help="独立保留的可信验签公钥")
     verify.add_argument("--run-id", required=True, help="从工作台详情抄下的运行编号")
     verify.add_argument("--expect", choices=("approve", "reject", "timeout"), required=True)
+    verify.add_argument("--framework", choices=FRAMEWORKS, default="jiuwen")
+    verify.add_argument("--require-closed", action="store_true", help="要求签名账本包含本轮结束后的关闭记录")
     verify.add_argument("--workspace", type=Path, help="额外观察本机工作区中的实际文件")
     verify.add_argument("--separate-reviewer", action="store_true", help="要求由另一账号审批")
     args = parser.parse_args(argv)
@@ -125,7 +139,8 @@ def main(argv=None) -> int:
             print(note_digest(args.file_name, args.content))
             return 0
         result = verify_note(args.export, args.public_key, args.run_id, args.file_name,
-                             args.content, args.expect, args.workspace, separate_reviewer=args.separate_reviewer)
+                             args.content, args.expect, args.workspace, separate_reviewer=args.separate_reviewer,
+                             framework=args.framework, require_closed=args.require_closed)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         print(json.dumps({"status": "FAIL", "reason": str(error)}, ensure_ascii=False))
         return 1

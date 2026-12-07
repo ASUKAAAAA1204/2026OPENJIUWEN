@@ -92,6 +92,75 @@ class ConversationSend(StrictModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+# 历史窗口：只取最近若干条完整轮次，字符数上限按内容累计，保证同输入同结果。
+MAX_HISTORY_MESSAGES = 20
+MAX_HISTORY_CHARS = 8000
+
+
+def _assistant_text(db, turn_id: str) -> str:
+    rows = db.execute(
+        "SELECT payload FROM turn_events WHERE turn_id=? AND type='assistant_delta' ORDER BY seq",
+        (turn_id,)).fetchall()
+    parts = []
+    for row in rows:
+        try:
+            item = json.loads(row["payload"])
+        except (TypeError, ValueError):
+            continue
+        text = item.get("text") if isinstance(item, dict) else None
+        if isinstance(text, str) and text:
+            parts.append(text)
+    return "".join(parts)
+
+
+def _tool_names(db, turn_id: str) -> list[str]:
+    rows = db.execute(
+        "SELECT payload FROM turn_events WHERE turn_id=? AND type='tool_intent' ORDER BY seq",
+        (turn_id,)).fetchall()
+    names = []
+    for row in rows:
+        try:
+            item = json.loads(row["payload"])
+        except (TypeError, ValueError):
+            continue
+        name = item.get("tool_name") if isinstance(item, dict) else None
+        if isinstance(name, str) and name and name not in names:
+            names.append(name)
+    return names
+
+
+def _history(db, conversation_id: str) -> list[tuple[str, str]]:
+    """已完成的轮次按原顺序组成历史；失败或未出正文的轮次不进入模型输入。"""
+    rows = db.execute(
+        "SELECT r.user_text,r.turn_id,t.status FROM agent_conversation_rounds r "
+        "JOIN turns t ON t.turn_id=r.turn_id WHERE r.conversation_id=? "
+        "ORDER BY r.ordinal", (conversation_id,)).fetchall()
+    messages: list[tuple[str, str]] = []
+    for row in rows:
+        if row["status"] != "completed":
+            continue
+        answer = _assistant_text(db, row["turn_id"]).strip()
+        tools = _tool_names(db, row["turn_id"])
+        if tools:
+            note = "（本轮工具：" + "、".join(tools) + "）"
+            answer = f"{answer}\n{note}" if answer else note
+        if not answer:
+            continue
+        messages.append(("user", row["user_text"]))
+        messages.append(("assistant", answer))
+    kept: list[tuple[str, str]] = []
+    chars = 0
+    for role, content in reversed(messages):
+        if len(kept) >= MAX_HISTORY_MESSAGES or chars + len(content) > MAX_HISTORY_CHARS:
+            break
+        kept.append((role, content))
+        chars += len(content)
+    kept.reverse()
+    while kept and kept[0][0] == "assistant":
+        kept.pop(0)
+    return kept
+
+
 @router.post("/{conversation_id}/rounds")
 def send(conversation_id: str, request: Request, body: ConversationSend):
     user = require_csrf(request).user
@@ -120,6 +189,7 @@ def send(conversation_id: str, request: Request, body: ConversationSend):
         if not _can_follow_up(db, previous):
             raise ApiError(409, "CONVERSATION_BUSY", "上一轮仍在执行或结果待复核")
         ordinal = previous["ordinal"] + 1 if previous is not None else 1
+        history = _history(db, conversation_id)
         context = lifecycle.run_context(db, state.config, user)
         run_key = f"CONV-RUN-{uuid4().hex}"
         created = lifecycle.create_run(
@@ -138,6 +208,13 @@ def send(conversation_id: str, request: Request, body: ConversationSend):
         db.execute("INSERT INTO agent_conversation_rounds VALUES(?,?,?,?,?,?,?,?)",
                    (conversation_id, ordinal, body.request_id, digest, message,
                     run_id, turn["turn_id"], turn["created_at"]))
+        db.execute(
+            "INSERT INTO agent_conversation_contexts(turn_id,conversation_id,messages_json,created_at) "
+            "VALUES(?,?,?,?)",
+            (turn["turn_id"], conversation_id,
+             json.dumps([{"role": role, "content": content} for role, content in history],
+                        ensure_ascii=False),
+             turn["created_at"]))
         db.execute("UPDATE agent_conversations SET updated_at=? WHERE conversation_id=?",
                    (turn["created_at"], conversation_id))
         result = {"source": "ledger", "conversation_id": conversation_id, "ordinal": ordinal,

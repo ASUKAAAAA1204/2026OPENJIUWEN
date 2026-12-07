@@ -13,7 +13,7 @@ from assurance_ledger.adapters import file_turn
 from assurance_ledger.workers.main import main
 
 
-async def fixture_step(_settings, task, tools):
+async def fixture_step(_settings, task, tools, history=()):
     if task == "本机对话验收：确认第二条消息已收到":
         return file_turn.ModelStep("local-fixed-sdk-test", "第二条合成消息已收到。")
     cases = {

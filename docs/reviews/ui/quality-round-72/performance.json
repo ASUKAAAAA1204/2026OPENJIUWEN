@@ -1,6 +1,6 @@
 {
   "mode": "local-production-preview",
-  "at": "2026-11-20T12:39:14.361Z",
+  "at": "2026-12-07T06:49:19.923Z",
   "browser": "156.0.8078.4",
   "cache": "disabled",
   "thresholds": {
@@ -15,47 +15,112 @@
   "note": "One observation per page/source/width, Chromium desktop local loopback; synthetic authorized service responses, no CPU/network throttling, no backend/model latency, no field INP or percentile claim. Operation duration starts with the control visible and includes Playwright overhead and the response/render assertion. All pages use HTTP API fixtures.",
   "samples": [
     {
-      "section": "工作台",
+      "section": "Agent 对话",
       "source": "api",
       "browserName": "chromium",
       "width": 1440,
-      "loadMs": 416.55020000000013,
-      "domContentLoadedMs": 173,
-      "lcpMs": 312,
-      "operationMs": 75.73689999999988,
-      "navigationMs": 101.65090000000009,
-      "cls": 0.014896452224794238,
+      "loadMs": 272.8414,
+      "domContentLoadedMs": 70.40000000037253,
+      "lcpMs": 144,
+      "operationMs": 79.81330000000003,
+      "navigationMs": 100.54369999999994,
+      "cls": 0.00015259137356395748,
       "shifts": [
         {
-          "value": 0.014896452224794238,
+          "value": 0.00015259137356395748,
           "nodes": [
-            "FOOTER.workbench-footer",
-            "DIV.nav-footer",
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
       "longTasks": [
-        57
+        53
       ],
-      "eventDurationMs": 88
+      "eventDurationMs": 48
+    },
+    {
+      "section": "工作台",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 210.58089999999993,
+      "domContentLoadedMs": 51.30000000074506,
+      "lcpMs": 104,
+      "operationMs": 77.02609999999959,
+      "navigationMs": 74.0978,
+      "cls": 0.012846277675968795,
+      "shifts": [
+        {
+          "value": 0.012846277675968795,
+          "nodes": [
+            "FOOTER.workbench-footer",
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 64
     },
     {
       "section": "运行记录",
       "source": "api",
       "browserName": "chromium",
       "width": 1440,
-      "loadMs": 221.8125,
-      "domContentLoadedMs": 49.3999999910593,
-      "lcpMs": 124,
-      "operationMs": 97.6233000000002,
-      "navigationMs": 78.23559999999998,
-      "cls": 0.0002041715561771262,
+      "loadMs": 183.86619999999994,
+      "domContentLoadedMs": 39.19999999925494,
+      "lcpMs": 88,
+      "operationMs": 74.79820000000018,
+      "navigationMs": 100.04359999999997,
+      "cls": 0.00015259137356395748,
       "shifts": [
         {
-          "value": 0.0002041715561771262,
+          "value": 0.00015259137356395748,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 48
+    },
+    {
+      "section": "人工审批",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 199.76789999999983,
+      "domContentLoadedMs": 49.19999999925494,
+      "lcpMs": 144,
+      "operationMs": 74.97140000000036,
+      "navigationMs": 55.5046999999995,
+      "cls": 0.00015259137356395748,
+      "shifts": [
+        {
+          "value": 0.00015259137356395748,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 48
+    },
+    {
+      "section": "证据与债务",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1440,
+      "loadMs": 187.35509999999977,
+      "domContentLoadedMs": 41.40000000037253,
+      "lcpMs": 144,
+      "operationMs": 83.55439999999999,
+      "navigationMs": 67.51760000000013,
+      "cls": 0.00015259137356395748,
+      "shifts": [
+        {
+          "value": 0.00015259137356395748,
+          "nodes": [
+            "BUTTON.session-identity"
           ]
         }
       ],
@@ -63,65 +128,21 @@
       "eventDurationMs": 56
     },
     {
-      "section": "人工审批",
-      "source": "api",
-      "browserName": "chromium",
-      "width": 1440,
-      "loadMs": 243.46309999999994,
-      "domContentLoadedMs": 57.099999994039536,
-      "lcpMs": 172,
-      "operationMs": 87.78590000000031,
-      "navigationMs": 79.56840000000057,
-      "cls": 0.0002041715561771262,
-      "shifts": [
-        {
-          "value": 0.0002041715561771262,
-          "nodes": [
-            "DIV.session-indicator"
-          ]
-        }
-      ],
-      "longTasks": [],
-      "eventDurationMs": 40
-    },
-    {
-      "section": "证据与债务",
-      "source": "api",
-      "browserName": "chromium",
-      "width": 1440,
-      "loadMs": 248.8674000000001,
-      "domContentLoadedMs": 56.79999999701977,
-      "lcpMs": 192,
-      "operationMs": 66.74919999999929,
-      "navigationMs": 90.89410000000044,
-      "cls": 0.0002041715561771262,
-      "shifts": [
-        {
-          "value": 0.0002041715561771262,
-          "nodes": [
-            "DIV.session-indicator"
-          ]
-        }
-      ],
-      "longTasks": [],
-      "eventDurationMs": 120
-    },
-    {
       "section": "版本评估",
       "source": "api",
       "browserName": "chromium",
       "width": 1440,
-      "loadMs": 244.90310000000045,
-      "domContentLoadedMs": 45.29999999701977,
-      "lcpMs": 196,
-      "operationMs": 37.13419999999951,
-      "navigationMs": 72.38940000000002,
-      "cls": 0.01961949344001843,
+      "loadMs": 234.64120000000003,
+      "domContentLoadedMs": 52.5,
+      "lcpMs": 180,
+      "operationMs": 41.46820000000025,
+      "navigationMs": 86.79250000000047,
+      "cls": 0.019567913257405263,
       "shifts": [
         {
-          "value": 0.0002041715561771262,
+          "value": 0.00015259137356395748,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         },
         {
@@ -133,24 +154,24 @@
         }
       ],
       "longTasks": [],
-      "eventDurationMs": 56
+      "eventDurationMs": 64
     },
     {
       "section": "设置",
       "source": "api",
       "browserName": "chromium",
       "width": 1440,
-      "loadMs": 207.0698999999995,
-      "domContentLoadedMs": 52.099999994039536,
-      "lcpMs": 164,
-      "operationMs": 81.10819999999967,
-      "navigationMs": 85.83519999999953,
-      "cls": 0.0002041715561771262,
+      "loadMs": 194.09019999999964,
+      "domContentLoadedMs": 47.70000000111759,
+      "lcpMs": 116,
+      "operationMs": 83.88220000000001,
+      "navigationMs": 74.01289999999972,
+      "cls": 0.00015259137356395748,
       "shifts": [
         {
-          "value": 0.0002041715561771262,
+          "value": 0.00015259137356395748,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
@@ -162,23 +183,45 @@
       "source": "api",
       "browserName": "chromium",
       "width": 1440,
-      "loadMs": 257.7586000000001,
-      "domContentLoadedMs": 57.400000005960464,
-      "lcpMs": 208,
-      "operationMs": 37.26340000000073,
-      "navigationMs": 74.71069999999963,
-      "cls": 0.0036576104225608712,
+      "loadMs": 244.02419999999984,
+      "domContentLoadedMs": 55.29999999888241,
+      "lcpMs": 108,
+      "operationMs": 37.94390000000021,
+      "navigationMs": 83.11270000000059,
+      "cls": 0.003606030239947703,
       "shifts": [
         {
-          "value": 0.0002041715561771262,
+          "value": 0.00015259137356395748,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         },
         {
           "value": 0.003453438866383745,
           "nodes": [
             "SECTION.detail-panel run-relations"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 48
+    },
+    {
+      "section": "Agent 对话",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1024,
+      "loadMs": 155.85900000000038,
+      "domContentLoadedMs": 34.29999999888241,
+      "lcpMs": 64,
+      "operationMs": 65.88130000000001,
+      "navigationMs": 69.73570000000018,
+      "cls": 0.0003017554018232557,
+      "shifts": [
+        {
+          "value": 0.0003017554018232557,
+          "nodes": [
+            "BUTTON.session-identity"
           ]
         }
       ],
@@ -190,19 +233,18 @@
       "source": "api",
       "browserName": "chromium",
       "width": 1024,
-      "loadMs": 187.96489999999994,
-      "domContentLoadedMs": 47.6000000089407,
-      "lcpMs": 128,
-      "operationMs": 66.8747000000003,
-      "navigationMs": 69.64590000000044,
-      "cls": 0.0218825810485416,
+      "loadMs": 185.09399999999914,
+      "domContentLoadedMs": 43.09999999962747,
+      "lcpMs": 88,
+      "operationMs": 60.124799999999595,
+      "navigationMs": 58.28900000000067,
+      "cls": 0.018549700048234728,
       "shifts": [
         {
-          "value": 0.0218825810485416,
+          "value": 0.018549700048234728,
           "nodes": [
             "FOOTER.workbench-footer",
-            "DIV.nav-footer",
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
@@ -214,39 +256,17 @@
       "source": "api",
       "browserName": "chromium",
       "width": 1024,
-      "loadMs": 187.8086000000003,
-      "domContentLoadedMs": 44,
-      "lcpMs": 112,
-      "operationMs": 102.7564999999995,
-      "navigationMs": 91.83069999999861,
-      "cls": 0.00040375722779168024,
-      "shifts": [
-        {
-          "value": 0.00040375722779168024,
-          "nodes": [
-            "DIV.session-indicator"
-          ]
-        }
-      ],
-      "longTasks": [],
-      "eventDurationMs": 56
-    },
-    {
-      "section": "人工审批",
-      "source": "api",
-      "browserName": "chromium",
-      "width": 1024,
-      "loadMs": 185.1185000000005,
-      "domContentLoadedMs": 38.20000000298023,
+      "loadMs": 145.66560000000027,
+      "domContentLoadedMs": 40.600000001490116,
       "lcpMs": 76,
-      "operationMs": 72.79169999999976,
-      "navigationMs": 74.33829999999944,
-      "cls": 0.00040375722779168024,
+      "operationMs": 68.35739999999896,
+      "navigationMs": 63.060600000000704,
+      "cls": 0.0003017554018232557,
       "shifts": [
         {
-          "value": 0.00040375722779168024,
+          "value": 0.0003017554018232557,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
@@ -254,43 +274,65 @@
       "eventDurationMs": 48
     },
     {
-      "section": "证据与债务",
+      "section": "人工审批",
       "source": "api",
       "browserName": "chromium",
       "width": 1024,
-      "loadMs": 228.69040000000132,
-      "domContentLoadedMs": 38.29999999701977,
-      "lcpMs": 136,
-      "operationMs": 73.91240000000107,
-      "navigationMs": 50.771999999999025,
-      "cls": 0.00040375722779168024,
+      "loadMs": 147.97279999999955,
+      "domContentLoadedMs": 35.70000000111759,
+      "lcpMs": 72,
+      "operationMs": 85.05899999999929,
+      "navigationMs": 53.43709999999919,
+      "cls": 0.0003017554018232557,
       "shifts": [
         {
-          "value": 0.00040375722779168024,
+          "value": 0.0003017554018232557,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
       "longTasks": [],
-      "eventDurationMs": 56
+      "eventDurationMs": 40
+    },
+    {
+      "section": "证据与债务",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 1024,
+      "loadMs": 176.59300000000076,
+      "domContentLoadedMs": 34,
+      "lcpMs": 96,
+      "operationMs": 68.23580000000038,
+      "navigationMs": 58.035100000000966,
+      "cls": 0.0003017554018232557,
+      "shifts": [
+        {
+          "value": 0.0003017554018232557,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 48
     },
     {
       "section": "版本评估",
       "source": "api",
       "browserName": "chromium",
       "width": 1024,
-      "loadMs": 215.5645000000004,
-      "domContentLoadedMs": 49.400000005960464,
-      "lcpMs": 148,
-      "operationMs": 36.91859999999906,
-      "navigationMs": 89.0590000000011,
-      "cls": 0.029493335551685755,
+      "loadMs": 181.16979999999967,
+      "domContentLoadedMs": 43.09999999962747,
+      "lcpMs": 128,
+      "operationMs": 32.75730000000112,
+      "navigationMs": 59.78729999999996,
+      "cls": 0.029391333725717332,
       "shifts": [
         {
-          "value": 0.00040375722779168024,
+          "value": 0.0003017554018232557,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         },
         {
@@ -309,17 +351,17 @@
       "source": "api",
       "browserName": "chromium",
       "width": 1024,
-      "loadMs": 218.41460000000006,
-      "domContentLoadedMs": 51.099999994039536,
-      "lcpMs": 148,
-      "operationMs": 84.34180000000015,
-      "navigationMs": 76.6906999999992,
-      "cls": 0.00040375722779168024,
+      "loadMs": 158.92489999999998,
+      "domContentLoadedMs": 39.19999999925494,
+      "lcpMs": 80,
+      "operationMs": 81.19610000000102,
+      "navigationMs": 69.35739999999896,
+      "cls": 0.0003017554018232557,
       "shifts": [
         {
-          "value": 0.00040375722779168024,
+          "value": 0.0003017554018232557,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
@@ -331,17 +373,17 @@
       "source": "api",
       "browserName": "chromium",
       "width": 1024,
-      "loadMs": 240.65819999999985,
-      "domContentLoadedMs": 55.5,
-      "lcpMs": 164,
-      "operationMs": 39.983100000001286,
-      "navigationMs": 79.34370000000126,
-      "cls": 0.0043820688459608285,
+      "loadMs": 170.5554000000011,
+      "domContentLoadedMs": 39.69999999925494,
+      "lcpMs": 72,
+      "operationMs": 24.730500000001484,
+      "navigationMs": 69.18869999999879,
+      "cls": 0.004280067019992405,
       "shifts": [
         {
-          "value": 0.00040375722779168024,
+          "value": 0.0003017554018232557,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         },
         {
@@ -352,48 +394,68 @@
         }
       ],
       "longTasks": [],
-      "eventDurationMs": 48
+      "eventDurationMs": 32
+    },
+    {
+      "section": "Agent 对话",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 390,
+      "loadMs": 158.3112999999994,
+      "domContentLoadedMs": 48.09999999962747,
+      "lcpMs": 72,
+      "operationMs": 65.51989999999932,
+      "navigationMs": 64.34820000000036,
+      "cls": 0.0004806275720164609,
+      "shifts": [
+        {
+          "value": 0.0004806275720164609,
+          "nodes": [
+            "BUTTON.session-identity"
+          ]
+        }
+      ],
+      "longTasks": [],
+      "eventDurationMs": 24
     },
     {
       "section": "工作台",
       "source": "api",
       "browserName": "chromium",
       "width": 390,
-      "loadMs": 181.66409999999996,
-      "domContentLoadedMs": 40.70000000298023,
-      "lcpMs": 104,
-      "operationMs": 73.76399999999921,
-      "navigationMs": 79.10779999999977,
-      "cls": 0.041697209164292495,
+      "loadMs": 141.8679000000011,
+      "domContentLoadedMs": 37.09999999962747,
+      "lcpMs": 60,
+      "operationMs": 59.16400000000067,
+      "navigationMs": 61.24380000000019,
+      "cls": 0.0004806275720164609,
       "shifts": [
         {
-          "value": 0.041697209164292495,
+          "value": 0.0004806275720164609,
           "nodes": [
-            "FOOTER.workbench-footer",
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
       "longTasks": [],
-      "eventDurationMs": 48
+      "eventDurationMs": 40
     },
     {
       "section": "运行记录",
       "source": "api",
       "browserName": "chromium",
       "width": 390,
-      "loadMs": 186.85590000000047,
-      "domContentLoadedMs": 52.900000005960464,
-      "lcpMs": 80,
-      "operationMs": 67.77829999999994,
-      "navigationMs": 69.80370000000039,
-      "cls": 0.0056308911047799936,
+      "loadMs": 162.05589999999938,
+      "domContentLoadedMs": 37.69999999925494,
+      "lcpMs": 64,
+      "operationMs": 65.99759999999878,
+      "navigationMs": 63.98139999999876,
+      "cls": 0.0004806275720164609,
       "shifts": [
         {
-          "value": 0.0056308911047799936,
+          "value": 0.0004806275720164609,
           "nodes": [
-            "DIV.session-indicator",
-            "FOOTER.workbench-footer"
+            "BUTTON.session-identity"
           ]
         }
       ],
@@ -405,17 +467,17 @@
       "source": "api",
       "browserName": "chromium",
       "width": 390,
-      "loadMs": 190.1862999999994,
-      "domContentLoadedMs": 42.70000000298023,
-      "lcpMs": 72,
-      "operationMs": 74.8122999999996,
-      "navigationMs": 66.40660000000025,
-      "cls": 0.0006666769547325102,
+      "loadMs": 159.4991000000009,
+      "domContentLoadedMs": 39.40000000037253,
+      "lcpMs": 68,
+      "operationMs": 65.75690000000031,
+      "navigationMs": 58.685599999998885,
+      "cls": 0.0004806275720164609,
       "shifts": [
         {
-          "value": 0.0006666769547325102,
+          "value": 0.0004806275720164609,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
@@ -427,67 +489,61 @@
       "source": "api",
       "browserName": "chromium",
       "width": 390,
-      "loadMs": 189.08420000000115,
-      "domContentLoadedMs": 47.599999994039536,
-      "lcpMs": 112,
-      "operationMs": 70.46489999999903,
-      "navigationMs": 72.64120000000003,
-      "cls": 0.0006666769547325102,
+      "loadMs": 166.86039999999775,
+      "domContentLoadedMs": 32.40000000037253,
+      "lcpMs": 60,
+      "operationMs": 99.02950000000055,
+      "navigationMs": 55.32809999999881,
+      "cls": 0.0004806275720164609,
       "shifts": [
         {
-          "value": 0.0006666769547325102,
+          "value": 0.0004806275720164609,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
       "longTasks": [],
-      "eventDurationMs": 32
+      "eventDurationMs": 48
     },
     {
       "section": "版本评估",
       "source": "api",
       "browserName": "chromium",
       "width": 390,
-      "loadMs": 190.40100000000166,
-      "domContentLoadedMs": 38.20000000298023,
-      "lcpMs": 92,
-      "operationMs": 30.613600000000588,
-      "navigationMs": 56.31659999999829,
-      "cls": 0.0011582031002690726,
+      "loadMs": 153.715699999997,
+      "domContentLoadedMs": 34.59999999962747,
+      "lcpMs": 60,
+      "operationMs": 24.129100000001927,
+      "navigationMs": 66.10970000000088,
+      "cls": 0.0004806275720164609,
       "shifts": [
         {
-          "value": 0.0006666769547325102,
+          "value": 0.0004806275720164609,
           "nodes": [
-            "DIV.session-indicator"
-          ]
-        },
-        {
-          "value": 0.0004915261455365622,
-          "nodes": [
-            "DIV.section-heading"
+            "BUTTON.session-identity"
           ]
         }
       ],
       "longTasks": [],
-      "eventDurationMs": 24
+      "eventDurationMs": 16
     },
     {
       "section": "设置",
       "source": "api",
       "browserName": "chromium",
       "width": 390,
-      "loadMs": 195.79430000000139,
-      "domContentLoadedMs": 42.79999999701977,
-      "lcpMs": 104,
-      "operationMs": 73.72220000000016,
-      "navigationMs": 71.61009999999806,
-      "cls": 0.0006666769547325102,
+      "loadMs": 141.5688999999984,
+      "domContentLoadedMs": 34.29999999888241,
+      "lcpMs": 56,
+      "operationMs": 75.26050000000032,
+      "navigationMs": 71.40620000000126,
+      "cls": 0.0004806275720164609,
       "shifts": [
         {
-          "value": 0.0006666769547325102,
+          "value": 0.0004806275720164609,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         }
       ],
@@ -499,17 +555,17 @@
       "source": "api",
       "browserName": "chromium",
       "width": 390,
-      "loadMs": 209.0669999999991,
-      "domContentLoadedMs": 52.8999999910593,
-      "lcpMs": 108,
-      "operationMs": 28.197000000000116,
-      "navigationMs": 49.22889999999825,
-      "cls": 0.006000473251028806,
+      "loadMs": 168.58879999999772,
+      "domContentLoadedMs": 40.70000000111759,
+      "lcpMs": 60,
+      "operationMs": 22.779200000000856,
+      "navigationMs": 48.18660000000091,
+      "cls": 0.005814423868312758,
       "shifts": [
         {
-          "value": 0.0006666769547325102,
+          "value": 0.0004806275720164609,
           "nodes": [
-            "DIV.session-indicator"
+            "BUTTON.session-identity"
           ]
         },
         {
@@ -523,37 +579,45 @@
       "eventDurationMs": 24
     },
     {
+      "section": "Agent 对话",
+      "source": "api",
+      "browserName": "chromium",
+      "width": 320,
+      "loadMs": 132.25440000000162,
+      "domContentLoadedMs": 31.09999999962747,
+      "lcpMs": 52,
+      "operationMs": 62.0138999999981,
+      "navigationMs": 77.21250000000146,
+      "cls": 0,
+      "shifts": [],
+      "longTasks": [],
+      "eventDurationMs": 16
+    },
+    {
       "section": "工作台",
       "source": "api",
       "browserName": "chromium",
       "width": 320,
-      "loadMs": 178.91399999999703,
-      "domContentLoadedMs": 43.599999994039536,
-      "lcpMs": 92,
-      "operationMs": 64.24079999999958,
-      "navigationMs": 59.90769999999975,
-      "cls": 0.03192453703703704,
-      "shifts": [
-        {
-          "value": 0.03192453703703704,
-          "nodes": [
-            "FOOTER.workbench-footer"
-          ]
-        }
-      ],
+      "loadMs": 143.97039999999834,
+      "domContentLoadedMs": 32,
+      "lcpMs": 48,
+      "operationMs": 86.54839999999967,
+      "navigationMs": 47.60440000000017,
+      "cls": 0,
+      "shifts": [],
       "longTasks": [],
-      "eventDurationMs": 32
+      "eventDurationMs": 24
     },
     {
       "section": "运行记录",
       "source": "api",
       "browserName": "chromium",
       "width": 320,
-      "loadMs": 173.78550000000178,
-      "domContentLoadedMs": 46.70000000298023,
-      "lcpMs": 72,
-      "operationMs": 63.37589999999909,
-      "navigationMs": 74.36449999999968,
+      "loadMs": 144.30940000000192,
+      "domContentLoadedMs": 37.20000000111759,
+      "lcpMs": 60,
+      "operationMs": 62.859800000002,
+      "navigationMs": 54.4343000000008,
       "cls": 0,
       "shifts": [],
       "longTasks": [],
@@ -564,11 +628,11 @@
       "source": "api",
       "browserName": "chromium",
       "width": 320,
-      "loadMs": 184.9442999999992,
-      "domContentLoadedMs": 46.20000000298023,
-      "lcpMs": 72,
-      "operationMs": 73.10939999999755,
-      "navigationMs": 71.84310000000187,
+      "loadMs": 160.27880000000005,
+      "domContentLoadedMs": 35.5,
+      "lcpMs": 56,
+      "operationMs": 65.30929999999717,
+      "navigationMs": 60.98279999999795,
       "cls": 0,
       "shifts": [],
       "longTasks": [],
@@ -579,48 +643,41 @@
       "source": "api",
       "browserName": "chromium",
       "width": 320,
-      "loadMs": 206.96380000000136,
-      "domContentLoadedMs": 46,
-      "lcpMs": 108,
-      "operationMs": 75.6867999999995,
-      "navigationMs": 69.39660000000003,
+      "loadMs": 181.24419999999736,
+      "domContentLoadedMs": 36.29999999888241,
+      "lcpMs": 76,
+      "operationMs": 71.1092000000026,
+      "navigationMs": 56.37619999999879,
       "cls": 0,
       "shifts": [],
       "longTasks": [],
-      "eventDurationMs": 48
+      "eventDurationMs": 16
     },
     {
       "section": "版本评估",
       "source": "api",
       "browserName": "chromium",
       "width": 320,
-      "loadMs": 201.46099999999933,
-      "domContentLoadedMs": 42.29999999701977,
-      "lcpMs": 104,
-      "operationMs": 34.356700000000274,
-      "navigationMs": 68.38540000000285,
-      "cls": 0.0004822415726273149,
-      "shifts": [
-        {
-          "value": 0.0004822415726273149,
-          "nodes": [
-            "DIV.section-heading"
-          ]
-        }
-      ],
+      "loadMs": 152.70190000000002,
+      "domContentLoadedMs": 31.800000000745058,
+      "lcpMs": 56,
+      "operationMs": 25.396700000001147,
+      "navigationMs": 52.26929999999993,
+      "cls": 0,
+      "shifts": [],
       "longTasks": [],
-      "eventDurationMs": 24
+      "eventDurationMs": 16
     },
     {
       "section": "设置",
       "source": "api",
       "browserName": "chromium",
       "width": 320,
-      "loadMs": 194.46500000000015,
-      "domContentLoadedMs": 49.29999999701977,
-      "lcpMs": 92,
-      "operationMs": 73.98159999999916,
-      "navigationMs": 69.83000000000175,
+      "loadMs": 158.31750000000102,
+      "domContentLoadedMs": 34.80000000074506,
+      "lcpMs": 56,
+      "operationMs": 74.04620000000068,
+      "navigationMs": 70.50890000000072,
       "cls": 0,
       "shifts": [],
       "longTasks": [],
@@ -631,11 +688,11 @@
       "source": "api",
       "browserName": "chromium",
       "width": 320,
-      "loadMs": 217.14549999999872,
-      "domContentLoadedMs": 42.70000000298023,
-      "lcpMs": 104,
-      "operationMs": 28.615600000000995,
-      "navigationMs": 50.39649999999892,
+      "loadMs": 160.27690000000075,
+      "domContentLoadedMs": 35.80000000074506,
+      "lcpMs": 52,
+      "operationMs": 20.185499999999593,
+      "navigationMs": 49.988499999999476,
       "cls": 0.0053337962962962965,
       "shifts": [
         {
@@ -646,7 +703,7 @@
         }
       ],
       "longTasks": [],
-      "eventDurationMs": 24
+      "eventDurationMs": 16
     }
   ]
 }

@@ -1,10 +1,26 @@
 # TemisGuard v2.7 后端状态与联调边界
 
-- 分支：`backend`
+> 历史快照：本文记录 2026-11-26 的 `backend@f21b0df` 状态，保留用于对照。
+> 当前状态见“当前状态（2026-12-03）”一节与 `docs/handoff/B_DEMO_WORKERS.md`。
+
+- 分支：`backend`（历史快照，已并入 main）
 - 基线：`main@6feeeec`
 - 日期：2026-11-26
 - 依据：`draft/开发文档/TemisGuard-v2.7_FastAPI平台开发方案_2026-11-26.md`、
   `docs/prd/PRD-v2.7.md`
+
+## 当前状态（2026-12-03）
+
+- main 已合并 v2.7 中央服务、worker 协议与三框架适配器；CI 三个 job 通过。
+- 受控工具覆盖 `write_file`、`delete_file`、`run_command`、`http_request`、
+  `git_publish` 与 `delegate_task`。
+- 新增内部子运行端点 `POST /internal/v1/runs/child` 与迁移 v4。
+- 恢复扫描不再把未领取的 `starting` turn 立即判为 `unknown`。
+- 三框架在线证据、未完成项与复验命令见 `docs/handoff/B_DEMO_WORKERS.md` 与
+  `docs/api/generated/CHANGELOG.md`。
+
+下文 §3 的“未完成”表述为 11 月 26 日的状态，其中适配器覆盖、取消端点与 openJiuwen
+制品来源已在后续批次更新。
 
 11 月 26 日补记：下文记录 `backend@f21b0df` 的交付状态。其后的三个正式框架文件审批结果、实测版本与复验命令见 [B 的演示复验说明](B_DEMO_WORKERS.md)。
 
@@ -13,7 +29,7 @@
 ## 1 已完成
 
 | 范围 | 内容 | 证据 |
-|---|---|---|
+| --- | --- | --- |
 | 配置与迁移 | TOML/环境变量、目录校验、SQLite 前向迁移 v1/v2、迁移前备份 | `src/assurance_ledger/config.py`、`ledger/migrations.py` |
 | 单写者 | 唯一写连接、`BEGIN IMMEDIATE`、FULL 同步、优先级、背压；读连接独立 | `ledger/writer.py` |
 | 认证 | Argon2id、服务端会话（哈希存储）、CSRF（会话派生 + 双提交）、登录限流 | `auth/`、`api/routers/session.py` |

@@ -21,7 +21,8 @@ from scripts.b_m2_cases import git
 
 def test_only_operator_bound_destinations_are_registered(tmp_path):
     config = Destinations.from_env({}, tmp_path)
-    assert config.tool_names() == ("write_file", "delete_file", "run_command")
+    assert config.tool_names() == ("write_file", "delete_file", "run_command",
+                                   "delegate_task")
     url = "http://127.0.0.1:4311/notices"
     assert "http_request" in Destinations.from_env({"TEMIS_WORKER_NOTICE_URL": url}, tmp_path).tool_names()
     with pytest.raises(AdapterUnavailable):

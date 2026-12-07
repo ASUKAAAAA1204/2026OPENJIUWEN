@@ -379,3 +379,37 @@ DeepSeek 分批复验通过 21 个不同组合。每个框架均通过直接阻�
 用官方 openJiuwen、LangGraph 和 OpenAI Agents SDK 接入 DeepSeek，覆盖写入与删除的三种审批结果，以及七种执行控制场景。39 个不同组合均取得可离线核验的记录，共 45 个决策、237 条账本事件。首批 3 次 Git 请求在工具意图前结束，原始批次保留失败，新实例 3 次复跑通过。
 
 B 的验证脚本可以从现有授权接口带回原始事件和签名检查点。解压后可按运行和决策编号核对批准、拒绝、参数改写与续跑。Windows 官方依赖全仓 1,215 项通过、3 项平台跳过、13 条 SDK 弃用提醒。下一步等待 worker 子运行接口和团队授权的外部测试目标，M5 真实使用样本与人工标注由 B/C 协作。[复核步骤](handoff/B_DEMO_WORKERS.md) · [证据包](reviews/baseline/b-demo-signed-20261130.zip)
+
+### 2026-12-02 B 工作台发布审批复核
+
+**内容**：在 `main@2527e1d` 上通过实际网页连接官方 openJiuwen worker 与 DeepSeek，复核开发者/评审账号权限、一次批准写入与一次拒绝不写文件；两次自动化调试错过审批窗口，平台按系统超时记录，执行次数为零。同一实例连续 30 分 15 秒、122 次就绪采样正常；重启后两次签名导出逐条比较，仅 `exported_at` 不同。
+
+**产出**：[工作台演示证据包](reviews/baseline/b-release-workbench-20261202.zip)、[发布说明案例](../examples/openjiuwen-release-note/README.md)、`scripts/b_release_workbench.py`、`scripts/verify_b_release_note.py`、`tests/platform/test_b_release_note.py`。
+
+**阻塞**：正式父子委派等待 worker 端可调用、绑定父决策且可防重复创建的子运行接口；真实外部 HTTPS Git 远端仍待团队提供。
+
+**下一步**：补齐 worker 原生委派接口与三框架在线委派记录；M5 使用另行采集的真实任务与人工标注。
+
+### 2026-12-03 未领取 turn 修复与 worker 原生委派
+
+**内容**：修复恢复扫描把未领取的 `starting` turn 立即判为 `unknown` 的缺陷，改按 `created_at` 与 55 秒领取阈值判断。新增内部端点 `POST /internal/v1/runs/child`，worker 依据已放行的 `delegate` 决策创建子运行；父子决策与 worker 绑定，同一父决策默认只建一个子运行，`(parent_run_id, parent_decision_id, request_id)` 幂等。新增迁移 v4 `delegations` 表。三个生产适配器注册 `delegate_task`，委派结果写入父决策证据。
+
+**产出**：`runs/execution.py` 恢复逻辑、`runs/lifecycle.py` 子运行创建、`api/routers/internal.py` 内部端点、`adapters/workspace_tools.py` 与 `adapters/file_turn.py` 委派接线、`tests/platform/test_delegation_contract.py` 与 `test_recovery_contract.py` 回归用例、`docs/api/generated/openapi-v27.json`。
+
+**验证**：`python -m pytest -q tests/platform` 197 passed、1 skipped；新增 8 个委派用例与 1 个领取宽限用例。
+
+**阻塞**：三框架在线委派记录需按 M2 矩阵补采；投影重建 CLI 与 M5 人工标注不在本批。
+
+**下一步**：补三框架在线委派复验、投影重建口径与 M5 硬门禁证据。
+
+### 2026-12-07 主线同步与跨轮上下文接入
+
+**内容**：合并 `origin/main@d3791e9`（模型前隐私检查、原生委派、领取恢复、模型请求前任务文本检查），解决迁移、恢复扫描与工作台样式三处冲突；未领取轮次维持“已知失败”语义，不虚增复核队列。为 Agent 对话接入历史上下文：已完成轮次的用户原文与助手正文（附本轮工具名）在发轮次时写入上下文快照，随领取下发；失败或未知轮次不进入上下文；窗口 20 条消息、8000 字符，按最近轮次截断；历史与当前任务共用发送前隐私检查。
+
+**产出**：schema v5（`agent_conversation_contexts`，只可追加；兼容已执行旧 v4 的本地库）；`TurnRequest.history`、服务端装配与窗口截断、worker 载荷校验、`deepseek_step` 历史消息与隐私拦截；对话页文案更新；性能矩阵扩为八页 × 四档。
+
+**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；全量 1266 passed，2 failed + 14 errors 均为当前环境缺 `openjiuwen`，在 SDK 环境 `fixtures/a_acceptance` 128 passed；前端 `npm run verify` 退出 0（类型、Lint、样式、契约、172 单测、生产构建、体积预算、128 浏览器用例、八页四档性能）。
+
+**边界**：本轮未推送、未开 PR；跨轮在线模型验收、网络远端 Git、Narrator 实际读屏仍未关闭；C2 的 typed debt 无损映射与孤儿断言分母仍阻塞。
+
+**下一步**：推送并按最新 main 重建 PR；在授权范围内跑三框架跨轮追问与工具追问；补 C2 契约后关闭评测缺口。

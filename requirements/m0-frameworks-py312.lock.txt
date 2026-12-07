@@ -1,3 +1,7 @@
+# M0 三框架联合环境（Python 3.12）
+# 本文件保留 langgraph-prebuilt==1.1.3；M2 worker 环境与 B 的安装记录为 1.1.2，
+# worker 以 requirements/m2-frameworks-py312.lock.txt 为准
+# 安装记录见 docs/reviews/baseline/b-m0-langgraph-agents-installed.json
 annotated-types==0.8.0
 anyio==4.16.0
 attrs==26.1.0

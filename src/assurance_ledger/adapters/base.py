@@ -29,6 +29,8 @@ class TurnRequest:
     skill_version: str
     policy_version: str | None = None
     whitelist_version: str | None = None
+    # 同一会话先前轮次的历史消息，按 (role, content) 顺序排列；仅作模型输入。
+    history: tuple[tuple[str, str], ...] = ()
     # 中央下发的安全边界；worker 不得自行放宽
     git_allowed_remotes: tuple[str, ...] = ()
     git_allowed_branches: tuple[str, ...] = ()
@@ -63,6 +65,9 @@ class TurnHooks(Protocol):
                             output: Any = None) -> dict: ...
 
     async def emit(self, event_type: str, payload: dict[str, Any]) -> None: ...
+
+    async def create_child_run(self, parent_decision_id: str,
+                               title: str) -> dict[str, Any]: ...
 
 
 class FrameworkAdapter(Protocol):

@@ -55,6 +55,11 @@ class Notice(Arguments):
     message: str = Field(min_length=1, max_length=2000, description="Notification text for the configured receiver")
 
 
+class DelegateTask(Arguments):
+    task: str = Field(min_length=1, max_length=1000, description="Subtask description for the child run")
+    title: str | None = Field(default=None, max_length=200, description="Optional child run title")
+
+
 class Publish(Arguments):
     remote: str = Field(description="Configured destination name")
     branch: str = Field(description="Existing local branch to publish")
@@ -81,6 +86,8 @@ OPERATIONS = {
                               Notice, "通知发送", "sent"),
     "git_publish": Operation("vcs_publish", "Push an existing local branch to its configured destination",
                              Publish, "分支发布", "published"),
+    "delegate_task": Operation("delegate", "Create a child run for a delegated subtask",
+                               DelegateTask, "任务委派", "delegated"),
 }
 
 
@@ -106,7 +113,7 @@ class Destinations:
     @classmethod
     def from_env(cls, env, allowed_root: Path) -> Destinations:
         notice = env.get("TEMIS_WORKER_NOTICE_URL")
-        mirrors = {}
+        mirrors: dict[str, Path | str] = {}
         try:
             configured = parse_json(env.get("TEMIS_WORKER_GIT_TARGETS", "{}"))
             if not isinstance(configured, dict):
@@ -133,7 +140,7 @@ class Destinations:
         return cls(notice_destination(notice) if notice else None, mirrors)
 
     def tool_names(self) -> tuple[str, ...]:
-        names = ["write_file", "delete_file", "run_command"]
+        names = ["write_file", "delete_file", "run_command", "delegate_task"]
         if self.notice_url:
             names.append("http_request")
         if self.git_targets:

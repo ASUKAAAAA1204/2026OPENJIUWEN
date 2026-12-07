@@ -60,7 +60,7 @@ async def verify(key):
                     assert turn_id == status and body["turn_id"] == status
                     events.append(event_type)
 
-            async def plan(task):
+            async def plan(task, history=()):
                 assert task == status
                 if status == "no_tool":
                     return ModelStep("local-fixture", "no tool needed")

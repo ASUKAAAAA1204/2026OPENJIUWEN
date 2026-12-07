@@ -11,12 +11,20 @@ const { values } = parseArgs({ options: {
   url: { type: 'string', default: 'http://127.0.0.1:8081' },
   workspace: { type: 'string' }, case: { type: 'string' }, output: { type: 'string' },
   channel: { type: 'string' }, requester: { type: 'string' },
+  framework: { type: 'string', default: 'jiuwen' }, close: { type: 'boolean' },
 } })
+const frameworks = {
+  jiuwen: ['openJiuwen', '0.1.20.post1'],
+  graph: ['LangGraph', '1.2.22'],
+  agents: ['OpenAI Agents SDK', '0.25.0'],
+}
+assert(Object.hasOwn(frameworks, values.framework), '请选择 --framework jiuwen|graph|agents')
+const [frameworkName, sdkVersion] = frameworks[values.framework]
 const origin = new URL(values.url)
 assert(origin.protocol === 'http:' && origin.hostname === '127.0.0.1' && values.url === origin.origin,
   '请输入本机工作台地址，例如 http://127.0.0.1:8081')
-assert(['approve', 'reject'].includes(values.case) && values.workspace && values.output,
-  '需要 --case approve|reject、--workspace 授权目录和 --output 新目录')
+assert(['approve', 'reject', 'timeout'].includes(values.case) && values.workspace && values.output,
+  '需要 --case approve|reject|timeout、--workspace 授权目录和 --output 新目录')
 const password = process.env.TEMIS_DEMO_ADMIN_PASSWORD
 assert(password, '请为当前进程设置演示账号的 TEMIS_DEMO_ADMIN_PASSWORD')
 const requesterPassword = process.env.TEMIS_DEMO_REQUESTER_PASSWORD
@@ -29,7 +37,8 @@ const argsHash = 'sha256:' + createHash('sha256').update(JSON.stringify({ conten
 const workspace = path.resolve(values.workspace)
 const target = path.join(workspace, filename)
 const destination = path.resolve(values.output)
-const report = { approval_source: 'automated_browser', task_id: task, filename, content, expected: values.case }
+const report = { approval_source: 'automated_browser', task_id: task, filename, content, expected: values.case,
+  framework: frameworkName, sdk_version: sdkVersion, args_digest: argsHash }
 
 async function checkAbsent() {
   await assert.rejects(lstat(target), { code: 'ENOENT' }, '这个案例应使用尚未创建的文件')
@@ -55,6 +64,74 @@ async function login(page, username, credential) {
   return identity.user_id
 }
 
+async function decide(page, card) {
+  const id = await card.locator('.eyebrow').innerText()
+  const queue = origin.origin + '/api/v27/approvals'
+  if (values.case === 'timeout') {
+    // Only the server can mark a timeout. Wait for the actual receipt, then
+    // select the same request in the processed queue even on a busy instance.
+    await page.getByRole('button', { name: '全部', exact: true }).click()
+    const deadline = Date.now() + 120_000
+    while (Date.now() < deadline) {
+      const response = await page.request.get(queue)
+      assert(response.ok(), '无法核对服务端审批状态')
+      const item = (await response.json()).find(a => a.approval_id === id)
+      assert(item, '审批队列缺少本次请求')
+      if (item.response) {
+        assert.equal(item.status, 'timeout')
+        await page.getByRole('button', { name: '刷新队列', exact: true }).click()
+        await page.locator('.approval-queue .history-card').filter({ hasText: id }).click()
+        return item
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000))
+    }
+    throw new Error('超过两分钟仍无服务端超时凭据')
+  }
+  await card.locator('textarea').fill(values.case === 'approve' ? '发布说明已核对。' : '本次发布暂缓。')
+  await card.getByRole('checkbox').check()
+  const [answered] = await Promise.all([
+    page.waitForResponse(r => r.url() === `${queue}/${id}/respond` && r.request().method() === 'POST'),
+    card.getByRole('button', { name: values.case === 'approve' ? '批准请求' : '拒绝请求', exact: true }).click(),
+  ])
+  assert(answered.ok(), '审批提交失败')
+  await page.locator('.approval-queue .history-card').filter({ hasText: id }).click()
+  return answered.json()
+}
+
+async function closeRun(page, reviewer) {
+  const panel = page.locator('.run-lifecycle-panel')
+  await panel.locator('summary').click()
+  // Completing a turn changes the revision while the original panel stays mounted.
+  const [fresh] = await Promise.all([
+    page.waitForResponse(r => r.url() === `${origin.origin}/api/v27/runs/${report.run_id}/lifecycle`),
+    panel.getByRole('button', { name: '重新读取生命周期' }).click(),
+  ])
+  assert(fresh.ok(), '无法核对运行当前版本')
+  const state = await fresh.json()
+  assert.equal(state.run.id, report.run_id)
+  assert(state.can_close && state.run.state === 'open' && state.run.segment === 1)
+  await panel.locator('textarea').fill('本轮审批、执行状态及工作区文件已核对。')
+  await panel.getByRole('checkbox').check()
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url() === `${origin.origin}/api/v27/runs/${report.run_id}/close`
+      && r.request().method() === 'POST'),
+    panel.getByRole('button', { name: '关闭运行', exact: true }).click(),
+  ])
+  assert(response.ok(), `关闭运行失败（HTTP ${response.status()}）`)
+  const { snapshot, audit_id } = await response.json()
+  assert.equal(snapshot.run.id, report.run_id)
+  assert.equal(snapshot.run.state, 'closed')
+  assert(snapshot.run.completed_at && audit_id)
+  report.close_audit_id = audit_id
+  report.completed_at = snapshot.run.completed_at
+  const evaluation = await reviewer.request.get(origin.origin + '/api/v27/evaluations')
+  assert(evaluation.ok(), '无法核对关闭后的正式读数')
+  const { versions } = await evaluation.json()
+  const samples = versions.flatMap(v => v.sample_runs).filter(s => s.run_id === report.run_id)
+  assert.equal(samples.length, 1, '正式读数应包含本次刚关闭的运行')
+  report.platform_sample = samples[0]
+}
+
 async function run(browser) {
   const page = await browser.newPage({ acceptDownloads: true })
   const button = name => page.getByRole('button', { name, exact: true })
@@ -71,8 +148,8 @@ async function run(browser) {
   await workspaceSelect.selectOption('workspace')
   assert.equal(path.resolve(await workspaceSelect.locator('option:checked').innerText()), workspace)
   const framework = form.getByLabel('账本运行框架')
-  await framework.selectOption('openJiuwen')
-  assert.match(await framework.locator('option:checked').innerText(), /0\.1\.20\.post1/)
+  await framework.selectOption(frameworkName)
+  assert.equal((await framework.locator('option:checked').innerText()).trim(), `${frameworkName} · ${sdkVersion}`)
   await form.getByLabel('Skill 与版本').selectOption(JSON.stringify(['code-assistant', '1.0.0']))
   await form.getByRole('checkbox').check()
   const [created] = await Promise.all([
@@ -107,26 +184,21 @@ async function run(browser) {
   assert.equal(await card.locator('.approval-params').innerText(), argsHash, '审批页面显示的参数与任务不符')
   await checkAbsent()
   report.absent_while_pending = true
-  await card.locator('textarea').fill(values.case === 'approve' ? '发布说明已核对。' : '本次发布暂缓。')
-  await card.getByRole('checkbox').check()
-  const [answered] = await Promise.all([
-    reviewPage.waitForResponse(r => r.url().endsWith('/respond') && r.request().method() === 'POST'),
-    card.getByRole('button', { name: values.case === 'approve' ? '批准请求' : '拒绝请求', exact: true }).click(),
-  ])
-  assert(answered.ok(), '审批提交失败')
-  const approval = await answered.json()
+  const approval = await decide(reviewPage, card)
   assert.equal(approval.run_id, report.run_id)
   assert.equal(approval.response.approved_args_digest, argsHash)
   assert.equal(approval.response.approve_result, values.case)
-  assert.equal(approval.response.approver_id, reviewerId)
+  assert.equal(approval.response.approver_id, values.case === 'timeout' ? 'SYSTEM' : reviewerId)
   report.approval_id = approval.approval_id
   report.decision_id = approval.decision_id
-  await reviewPage.locator('.approval-result').waitFor()
+  const result = reviewPage.locator('.approval-card').filter({ hasText: approval.approval_id })
+  await result.locator('.approval-result .approval-params').waitFor()
+  assert.equal(await result.locator('.approval-result .approval-params').innerText(), argsHash)
+  report.page_status = await result.locator('.approval-status').getAttribute('data-status')
+  assert.equal(report.page_status, { approve: 'approved', reject: 'rejected', timeout: 'timeout' }[values.case])
   await page.getByRole('button', { name: /返回运行执行详情|查看关联运行详情/ }).click()
   const execution = page.getByRole('region', { name: 'Agent 运行控制' })
-  await execution.locator('.outline-label').filter({
-    hasText: values.case === 'approve' ? '本轮完成' : '本轮失败',
-  }).waitFor()
+  await execution.getByText(values.case === 'approve' ? '本轮完成' : '本轮失败', { exact: true }).waitFor()
   if (values.case === 'approve') {
     assert.deepEqual(await readFile(target), Buffer.from(content))
     report.disk_after = 'matches_utf8_bytes'
@@ -134,6 +206,7 @@ async function run(browser) {
     await checkAbsent()
     report.disk_after = 'absent'
   }
+  if (values.close) await closeRun(page, reviewPage)
   await page.locator('summary').filter({ hasText: '授权导出 JSONL' }).click()
   await page.locator('.ledger-export').getByRole('checkbox').check()
   const endpoint = `${origin.origin}/api/v27/runs/${report.run_id}/export`

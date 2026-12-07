@@ -19,6 +19,7 @@ from ...workers.registry import WorkerError, bootstrap_ok, heartbeat, register_w
 from ..deps import client_ip, platform_state, worker_auth
 from ..errors import ApiError
 from ..schemas.contracts import (
+    ChildRunRequest,
     ClaimIngest,
     ClaimRequest,
     IntentRequest,
@@ -96,6 +97,15 @@ def _require_turn_worker(database, turn_id: str, worker_id: str) -> None:
         raise ApiError(404, "TURN_NOT_FOUND", "turn 不存在")
     if row["worker_id"] not in (None, worker_id):
         raise ApiError(403, "FORBIDDEN", "turn 已分配给其他 worker")
+
+
+@router.post("/runs/child")
+def create_child_run(request: Request, body: ChildRunRequest,
+                     worker=Depends(worker_auth)):
+    state = platform_state(request)
+    return lifecycle.create_child_run(
+        state.writer, state.store, state.config, worker=worker,
+        payload=body.model_dump(), request_id=body.request_id)
 
 
 @router.post("/turns/{turn_id}/events")

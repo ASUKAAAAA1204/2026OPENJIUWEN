@@ -144,7 +144,7 @@ onMounted(() => void perform(initialize))
 <template>
   <main class="task-workspace" aria-label="Agent 对话">
     <h1>Agent 对话</h1>
-    <p>历史按会话保存；模型读取前文尚未接入。</p>
+    <p>历史按会话保存；已完成的轮次会作为前文交给模型，失败轮次不进入上下文。</p>
     <button type="button" class="secondary" :disabled="busy" @click="perform(initialize)">刷新会话列表</button>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="streamLabel" role="status">{{ streamLabel }}</p>

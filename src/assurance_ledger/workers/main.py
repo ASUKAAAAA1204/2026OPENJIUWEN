@@ -130,6 +130,13 @@ async def run(framework: str, *, adapter_factory=load_adapter) -> int:
                 continue
             hooks = WorkerHooks(client, turn["turn_id"], turn["run_id"],
                                 turn["segment"])
+            history = []
+            for item in turn.get("history") or ():
+                if (not isinstance(item, dict) or set(item) != {"role", "content"}
+                        or item["role"] not in ("user", "assistant")
+                        or not isinstance(item["content"], str)):
+                    raise ValueError("中央下发对话历史格式非法")
+                history.append((item["role"], item["content"]))
             request = TurnRequest(
                 turn_id=turn["turn_id"], run_id=turn["run_id"],
                 segment=turn["segment"], task=turn.get("task", ""),
@@ -140,6 +147,7 @@ async def run(framework: str, *, adapter_factory=load_adapter) -> int:
                 skill_version=turn.get("skill_version", ""),
                 policy_version=turn.get("policy_version"),
                 whitelist_version=turn.get("whitelist_version"),
+                history=tuple(history),
                 git_allowed_remotes=tuple(turn.get("git_allowed_remotes") or ()),
                 git_allowed_branches=tuple(turn.get("git_allowed_branches") or ()),
                 command_limits=turn.get("command_limits"))

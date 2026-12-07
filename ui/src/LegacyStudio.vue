@@ -220,6 +220,10 @@ function onExport() {
           @action:close="gateOpen = false"
         />
       </template>
+
+      <footer class="legacy-bottombar">
+        <a class="legacy-exit" href="?" aria-label="退出旧版 Studio，返回工作台">← 返回工作台</a>
+      </footer>
     </div>
   </div>
 </template>
@@ -247,6 +251,39 @@ function onExport() {
 
 .page__state--error {
   color: var(--danger);
+}
+
+.legacy-bottombar {
+  position: fixed;
+  left: var(--sp-6);
+  bottom: var(--sp-6);
+  z-index: 60;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.legacy-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: var(--hairline-w) solid var(--hairline);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-label-lg);
+  text-decoration: none;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 10%);
+  transition:
+    color 160ms ease,
+    border-color 160ms ease;
+}
+
+.legacy-exit:hover,
+.legacy-exit:focus-visible {
+  color: var(--blue);
+  border-color: var(--blue);
 }
 
 /* 豁免留痕 banner：常驻，不可关闭 */

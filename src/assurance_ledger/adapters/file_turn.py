@@ -16,7 +16,8 @@ from pydantic import ValidationError
 from ..ledger.canonical import digest_json, parse_json
 from ..rail.model_config import DeepSeekSettings, ModelConfigError, load_deepseek_settings
 from .base import AdapterUnavailable, TurnHooks, TurnRequest, TurnResult
-from .tools import CommandLimits, guarded_execute
+from .model_privacy import private_text_kinds
+from .tools import CommandLimits, guarded_delegate, guarded_execute
 from .workspace_tools import OPERATIONS, Destinations, WorkspaceExecutor
 INSTRUCTIONS = (
     "Only use one registered workspace tool for an explicit user request. Use the exact path, content, "
@@ -36,7 +37,7 @@ class ModelStep:
     tool_name: str | None = None
 
 
-Choose = Callable[[], Awaitable[ModelStep]]
+Choose = Callable[[str, tuple[tuple[str, str], ...]], Awaitable[ModelStep]]
 FileHandlers = dict[str, Callable[..., Awaitable[str]]]
 Dispatch = Callable[[str, Choose, FileHandlers], Awaitable[tuple[str | None, str]]]
 
@@ -72,7 +73,21 @@ def parse_step(completion, tools: tuple[str, ...] | None = None) -> ModelStep:
     return ModelStep(completion.model, text, call.id, args, call.function.name)
 
 
-async def deepseek_step(settings: DeepSeekSettings, task: str, tools: tuple[str, ...]) -> ModelStep:
+async def deepseek_step(settings: DeepSeekSettings, task: str, tools: tuple[str, ...],
+                        history: tuple[tuple[str, str], ...] = ()) -> ModelStep:
+    # Keep the original operation intact. The user can retry with a task safe to send.
+    private_kinds = private_text_kinds(task)
+    if private_kinds:
+        raise ModelTurnError(
+            f"任务内容含{'、'.join(private_kinds)}，已在发送模型前暂停。请使用占位符或业务代号后重试。"
+        )
+    for _role, content in history:
+        kinds = private_text_kinds(content)
+        if kinds:
+            raise ModelTurnError(
+                f"对话历史含{'、'.join(kinds)}，已在发送模型前暂停。请使用占位符或业务代号后重试。"
+            )
+
     import httpx
     from openai import APIError, AsyncOpenAI
 
@@ -80,9 +95,12 @@ async def deepseek_step(settings: DeepSeekSettings, task: str, tools: tuple[str,
     async with AsyncOpenAI(api_key=settings.api_key, base_url=settings.base_url, http_client=http,
                            max_retries=0, timeout=settings.timeout_seconds) as client:
         try:
+            messages = [{"role": "system", "content": INSTRUCTIONS}]
+            messages.extend({"role": role, "content": content} for role, content in history)
+            messages.append({"role": "user", "content": task})
             completion = await client.chat.completions.create(
                 model=settings.model, temperature=0, max_tokens=settings.max_tokens,
-                messages=[{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": task}],
+                messages=messages,
                 tools=[{"type": "function", "function": {"name": name, "description": OPERATIONS[name].description,
                                                          "parameters": OPERATIONS[name].parameters()}}
                        for name in tools],
@@ -139,7 +157,7 @@ class FileAdapter:
             if step is not None or model_error is not None:
                 raise RuntimeError("模型步骤重复调用")
             try:
-                step = await self.plan(request.task)
+                step = await self.plan(request.task, request.history)
             except ModelTurnError as exc:
                 model_error = exc
                 raise
@@ -156,11 +174,18 @@ class FileAdapter:
                 wire_args = await asyncio.to_thread(tool.publish_intent, **args)
             identity = [request.run_id, request.segment, request.turn_id, self.name, step.call_id]
             decision_id = "DEC-" + digest_json(identity).removeprefix("sha256:")
-            result = await guarded_execute(
-                hooks, tool, tool_name=name, args=wire_args if wire_args is not None else args,
-                decision_class=operation.decision_class, decision_id=decision_id,
-                model_id=step.model, model_params=json.dumps({"sdk_call_id": step.call_id, "temperature": 0}),
-            )
+            model_params = json.dumps({"sdk_call_id": step.call_id, "temperature": 0})
+            if name == "delegate_task":
+                result = await guarded_delegate(
+                    hooks, args=wire_args if wire_args is not None else args,
+                    decision_id=decision_id, model_id=step.model,
+                    model_params=model_params)
+            else:
+                result = await guarded_execute(
+                    hooks, tool, tool_name=name, args=wire_args if wire_args is not None else args,
+                    decision_class=operation.decision_class, decision_id=decision_id,
+                    model_id=step.model, model_params=model_params,
+                )
             ok = result["ok"]
             if ok and name == "run_command":
                 version_output = result["stdout"].strip()[:160]
@@ -189,8 +214,14 @@ class FileAdapter:
             args = {"remote": remote, "branch": branch, "force": force}
             return await execute("git_publish", args)
 
+        async def delegate_task(task: str, title: str | None = None) -> str:
+            """Create a child run for a delegated subtask."""
+            args = {"task": task} if title is None else {"task": task, "title": title}
+            return await execute("delegate_task", args)
+
         available = {"write_file": write_file, "delete_file": delete_file, "run_command": run_command,
-                     "http_request": http_request, "git_publish": git_publish}
+                     "http_request": http_request, "git_publish": git_publish,
+                     "delegate_task": delegate_task}
         handlers = {name: available[name] for name in self.destinations.tool_names()}
         self.active[request.turn_id] = asyncio.current_task()
         try:
@@ -240,7 +271,7 @@ def configured(name: str, distribution: str, required: str, dispatch: Dispatch) 
     except ModelConfigError as exc:
         raise AdapterUnavailable(str(exc)) from None
 
-    async def plan(task: str) -> ModelStep:
-        return await deepseek_step(settings, task, destinations.tool_names())
+    async def plan(task: str, history: tuple[tuple[str, str], ...] = ()) -> ModelStep:
+        return await deepseek_step(settings, task, destinations.tool_names(), history)
 
     return FileAdapter(name, version, Path(root), plan, dispatch, destinations)

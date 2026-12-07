@@ -73,13 +73,13 @@ flowchart LR
 | 项 | 状态 |
 | --- | --- |
 | 产品规格 | v2.7 已冻结，16 页 PDF |
-| 后端代码 | 现有流水线沿用 ARS；B 已新增 `engine/v27/` 离线计算入口，输出标记、债务、8 项读数与 Skill 聚合 |
+| 后端代码 | v2.7 中央服务已实现；旧 ARS 流水线保留兼容。B 的 `engine/v27/` 离线入口输出标记、债务、8 项读数与 Skill 聚合 |
 | 运行文件评测 | 按新版分工由 C 提供 `scripts/c_v27_evaluate.py`，读取运行信息、事件流和证据内容，复用 v2.7 引擎输出标记、债务与八项读数 |
 | M1 账本评测 | C 新增 `scripts/c_v27_ledger_evaluate.py`，只读消费 A 的 SQLite/签名导出包；sidecar 提供分析上下文；不完整债务映射明确报告 |
 | 平台联调评测 | `scripts/c_v27_platform_evaluate.py` 消费平台库/JSONL，复算八项读数并核对导出绑定；规则 MATCH 不计事实复算成功；详见 [C 平台联调与 A 边界](docs/handoff/C_PLATFORM_PARITY_2026-11-28.md) |
 | 管理计算 | C 新增 `evaluation/management.py`，提供版本快照/比较、显式规则的发布评估、显式费率卡的债务估价；真实服务授权与发布另需接线 |
 | 债务模块 | B 的 v2.7 投影按 high/mid/low 加权、消解只追加；C 的 `ledger/debt_tracker.py` 仍为旧 CU 模型，持久化接线待联调 |
-| 后端平台 | `backend` 分支新增 FastAPI 中央服务、SQLite 主账本、单写者队列、本地账号/CSRF、审批、SSE、导出与接口文档；三框架真实 SDK 阻断适配仍待实现 |
+| 后端平台 | main 已合并 FastAPI 中央服务、SQLite 主账本、单写者队列、本地账号/CSRF、审批、SSE、导出与接口文档；三框架受控工具与 worker 原生委派已接入 |
 | Studio UI | 已有 v2.7 工作台与前端契约；本次未修改 `ui/`，界面联调需按 `docs/api/generated/reference.md` 接入 |
 | 测试 | 新增 Python core/SDK 两个独立 CI profile，各固定 nodeid 连跑三轮；平台 API 另有 `tests/platform` 与 `platform-api` CI job |
 | 文档构建 | PRD PDF 与架构图均可由脚本重复生成 |
@@ -91,9 +91,9 @@ flowchart LR
 | 项 | v2.7 规格 | 当前代码 |
 | --- | --- | --- |
 | 审计对象 | 每个关键决策的意图与结果 | 每条 claim 与证据包 |
-| 核心读数 | 运行读数 8 项，含不确定债务 | B 离线入口已实现；现有流水线与 HTTP 接口仍为 ARS 五维评分 |
-| 债务定义 | 三类标记按 high 3 / mid 2 / low 1 加权 | B 投影已实现；C 的持久化债务接口仍按 CU 计量 |
-| 门禁依据 | 策略表 + 三类标记 | 规则编译 + ARS 阈值 |
+| 核心读数 | 运行读数 8 项，含不确定债务 | `/api/v27` 已实现八项读数；旧 `/api/ars` 保留兼容 |
+| 债务定义 | 三类标记按 high 3 / mid 2 / low 1 加权 | v2.7 平台已按标记加权；旧 `ledger/debt_tracker.py` 仍为 CU 模型 |
+| 门禁依据 | 策略表 + 三类标记 | 策略表四值判定 + 旧 ARS 阈值兼容 |
 
 迁移按 PRD §10 验收项推进，逐项把代码对齐到 v2.7。README、PRD、架构图、PPT 四份材料使用同一套口径。
 
@@ -131,7 +131,7 @@ python scripts/baseline/c_regression.py --profile core --require-lock --rounds 3
 python -m pip install -e ".[dev]"
 ```
 
-### v2.7 中央服务（backend 分支）
+### v2.7 中央服务（main）
 
 ```bash
 python -m pip install -e ".[dev,api,ledger_crypto]"
@@ -144,7 +144,7 @@ python scripts/run_platform.py --config configs/platform.toml --no-workers
 - 公共接口文档：[reference.md](docs/api/generated/reference.md)、[OpenAPI](docs/api/generated/openapi-v27.json)、[SSE Schema](docs/api/generated/events.schema.json)
 - 平台测试：`python -m pytest -q tests/platform`
 - 接口文档生成：`python scripts/export_openapi.py`
-- openJiuwen、LangGraph 和 OpenAI Agents SDK 已接入受控工具。要在网页上实际申请和审批一次文件写入，请按[发布说明工作台示例](examples/openjiuwen-release-note/README.md)启动 openJiuwen worker。[三框架验证记录](docs/handoff/B_DEMO_WORKERS.md)
+- openJiuwen、LangGraph 和 OpenAI Agents SDK 已接入受控工具与 `delegate_task` 原生委派。要在网页上实际申请和审批一次文件写入，请按[发布说明工作台示例](examples/openjiuwen-release-note/README.md)启动 openJiuwen worker。[三框架验证记录](docs/handoff/B_DEMO_WORKERS.md)
 
 跑一次真实运行（调用 DeepSeek，温度 0，读取 `fixtures/source/` 的行情快照，产出编译判定、日报、claim 与用量）：
 
@@ -213,6 +213,7 @@ fixtures/       行情快照与真实运行产物
 ## 9. 文档入口
 
 - [PRD v2.7](docs/prd/PRD-v2.7.md) — 定位、目标、功能、契约、指标、验收
+- [架构说明](docs/架构.md) — 系统上下文、分层、运行时序、账本与部署
 - [PRD PDF](docs/prd/TemisGuard-PRD-v2.7.pdf)
 - [架构图](docs/design/temisguard-architecture-v3.svg)
 - [创意提交 PPT](docs/ppt/ThemisGuard_创意提交_v0.2.pptx)

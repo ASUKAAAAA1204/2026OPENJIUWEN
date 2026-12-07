@@ -143,6 +143,13 @@ def test_create_list_and_read_conversations_are_owner_scoped(platform):
         "assistant_delta", "turn_completed"]
     assert rounds[0]["events"][0]["text"] == "Synthetic memo ready."
     assert rounds[0]["events_truncated"] is False
+    second_claim = platform.claim()
+    assert second_claim["turn_id"] == second.json()["turn_id"]
+    assert second_claim["history"] == [
+        {"role": "user", "content": first_text["text"]},
+        {"role": "assistant", "content": "Synthetic memo ready."},
+    ]
+    platform.finish(second_claim["turn_id"])
     create_user(platform.state.writer, username="other-dev", password="test-password",
                 display_name="Other", role="developer")
     with TestClient(platform.app, client=("127.0.0.1", 50000)) as other:
