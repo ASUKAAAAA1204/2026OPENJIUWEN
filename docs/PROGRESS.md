@@ -420,6 +420,14 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 
 **产出**：`engine/v27/readings.py`、`readings/service.py`、`evaluation/management.py`、`ui/src/components/workbench/evaluations.ts`、`EvaluationPanel.vue`、`docs/api/v27-evaluation-frontend-contract.md`；B/C/平台/前端各层对应测试。
 
-**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；B/C 根模块 226 passed；`tests` 全量 1089 passed / 3 skipped。冻结三轮 1092 个固定 nodeid 每轮 1089 通过、3 登记跳过、0 失败，身份与源码指纹一致（`outputs/a-review-20261207-r3b/summary.json`）。前端 typecheck、ESLint、Stylelint、契约校验、173 单测、生产构建、体积预算、128 浏览器用例、八页四档性能全部通过。首轮冻结在未设置 `PYTHONPATH=src` 时子进程缺 `assurance_ledger`，1 项环境失败；失败报告保留在 `outputs/a-review-20261207-r3`，未将修正后的重跑写成首轮即通过。
+**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；B/C 根模块 226 passed；`tests` 全量 1089 passed / 3 skipped。冻结三轮 1092 个固定 nodeid 每轮 1089 通过、3 登记跳过、0 失败，身份与源码指纹一致（当前源码指纹见 `outputs/a-review-20261207-r4/summary.json`；C2 改动后的首轮通过记录为 `outputs/a-review-20261207-r3b/summary.json`）。前端 typecheck、ESLint、Stylelint、契约校验、173 单测、生产构建、体积预算、128 浏览器用例、八页四档性能全部通过。首轮冻结在未设置 `PYTHONPATH=src` 时子进程缺 `assurance_ledger`，1 项环境失败；失败报告保留在 `outputs/a-review-20261207-r3`，未将修正后的重跑写成首轮即通过。
 
 **边界**：未推送；未把本项写成三类标记与快照回放的 M5 验收；C2 的 A 侧 typed debt 无损映射仍待 A 提供映射事实。
+
+### 2026-12-07 D3 本地生命周期与备份恢复
+
+**内容**：新增 `scripts/verify_platform_lifecycle.py`，用独立临时配置与回环端口完成三轮“启动 → `/healthz` → `/readyz` 检查 → 优雅停止”，再做一次备份、复制恢复与完整性/版本/表行数校验。探测不启动框架 worker、不联网、不调用模型。
+
+**证据**：`outputs/d3-lifecycle-20261207-r3/summary.json` 三轮均 healthy，启动 1.156–1.218 s，优雅停止 0.14–0.204 s，日志含 `Application shutdown complete` 且端口释放；备份/恢复 `integrity_check=ok`、`schema_version=5`、29 张表行数一致、两侧 SHA-256 相同。未启动 worker 时 `/readyz` 为 503，但 `database_writable` 与 `schema_current` 为 true，已在脚本中单独核对。
+
+**边界**：本机 Docker 守护进程未运行，镜像级三轮、干净环境安装、CI 失败注入与无密钥交付包仍未验证；未推送。
