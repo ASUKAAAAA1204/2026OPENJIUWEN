@@ -420,7 +420,7 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 
 **产出**：`engine/v27/readings.py`、`readings/service.py`、`evaluation/management.py`、`ui/src/components/workbench/evaluations.ts`、`EvaluationPanel.vue`、`docs/api/v27-evaluation-frontend-contract.md`；B/C/平台/前端各层对应测试。
 
-**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；B/C 根模块 226 passed；`tests` 全量 1089 passed / 3 skipped。冻结三轮 1092 个固定 nodeid 每轮 1089 通过、3 登记跳过、0 失败，身份与源码指纹一致（当前源码指纹见 `outputs/a-review-20261207-r6/summary.json`；C2 改动后的首轮通过记录为 `outputs/a-review-20261207-r3b/summary.json`）。前端 typecheck、ESLint、Stylelint、契约校验、173 单测、生产构建、体积预算、128 浏览器用例、八页四档性能全部通过。首轮冻结在未设置 `PYTHONPATH=src` 时子进程缺 `assurance_ledger`，1 项环境失败；失败报告保留在 `outputs/a-review-20261207-r3`，未将修正后的重跑写成首轮即通过。
+**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；B/C 根模块 226 passed；`tests` 全量 1089 passed / 3 skipped。冻结三轮 1092 个固定 nodeid 每轮 1089 通过、3 登记跳过、0 失败，身份与源码指纹一致（当前源码指纹见 `outputs/a-review-20261208-r7/summary.json`；C2 改动后的首轮通过记录为 `outputs/a-review-20261207-r3b/summary.json`）。前端 typecheck、ESLint、Stylelint、契约校验、173 单测、生产构建、体积预算、128 浏览器用例、八页四档性能全部通过。首轮冻结在未设置 `PYTHONPATH=src` 时子进程缺 `assurance_ledger`，1 项环境失败；失败报告保留在 `outputs/a-review-20261207-r3`，未将修正后的重跑写成首轮即通过。
 
 **边界**：未推送；未把本项写成三类标记与快照回放的 M5 验收；C2 的 A 侧 typed debt 无损映射仍待 A 提供映射事实。
 
@@ -455,3 +455,11 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 **证据**：`outputs/delivery-20261207-r2/` 由 `e2e189a` 构建，2092 个文件、包内 103,151,573 字节、ZIP 可读；`secret_hits=[]`，2 条已声明占位符（`fixtures/a_capture/test_model_setup.py` 与 `docs/PROGRESS.md` 中的 `sk-offline-test-not-a-real-key` 引用）；`skipped_sensitive_names=[]`。
 
 **边界**：交付包不含未跟踪文件与 `outputs/`，不替代 Docker 镜像或干净环境安装验收；未推送。
+
+### 2026-12-08 B1 控制矩阵修复与委派场景
+
+**内容**：修复两处测试侧回归——固定模型 worker 的 `plan` 缺少 `history` 参数，导致三框架都无法起轮；本机 `.venv-m0-frameworks` 缺少仓库锁文件已包含的 `python-dotenv 1.2.4` 与 `rfc8785 0.1.4`，补齐后恢复。控制矩阵新增 `delegate` 场景：委派门禁 ALLOW，校验 `EXEC_FINISHED` 输出的 `child_run_id`/`parent_run_id`，并回读 `runs` 表确认父子关联已持久化；委派标题按框架唯一，避免固定计划路径冲突。
+
+**证据**：`outputs/b1-controls-20261208-r3/report.json`，三框架 24/24（每框架 7 个控制场景 `deny/failed/allow/rewrite/notice/delegate/cancel` + `resume` 三段），147 条事件，`offline_verification=PASS`，链验证通过；另保留 `outputs/b1-delegate-j`、`outputs/b1-delegate-graph`、`outputs/b1-delegate-agents` 单场景报告。
+
+**边界**：固定模型离线运行，非在线 DeepSeek；worker 工具面覆盖 6/11 类，`policy_decision`、`human_ack`、`abort`、`run_close`、`final_claim` 仍为平台侧语义，未纳入 worker 矩阵；本机 venv 修复属环境补齐，锁文件本身无需变更。未推送。

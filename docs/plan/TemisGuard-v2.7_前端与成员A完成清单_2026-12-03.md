@@ -38,7 +38,7 @@
 ## 2026-12-07 C2 孤儿断言分母（D 侧）
 
 - 引擎输出 `decision_scope_count = 真实决策 + 无归属断言`；孤儿不伪造决策 ID。评估 API 保留含孤儿断言的运行；管理快照投影与前端 `sample_runs` 契约改用范围计数核对证据类分母，样本列表标注“含无归属断言”。
-- 验证：`tests/platform tests/contracts` 360 passed / 1 skipped；`tests` 全量 1089 passed / 3 skipped；冻结三轮 1092 nodeid 每轮 1089 通过、3 跳过、0 失败（当前源码指纹 `outputs/a-review-20261207-r6/summary.json`，C2 改动后的首轮通过记录 `outputs/a-review-20261207-r3b/summary.json`；未设 `PYTHONPATH=src` 的首轮环境失败报告见 `outputs/a-review-20261207-r3`）；前端 173 单测、128 浏览器用例、八页四档性能、构建与预算通过。
+- 验证：`tests/platform tests/contracts` 360 passed / 1 skipped；`tests` 全量 1089 passed / 3 skipped；冻结三轮 1092 nodeid 每轮 1089 通过、3 跳过、0 失败（当前源码指纹 `outputs/a-review-20261208-r7/summary.json`，C2 改动后的首轮通过记录 `outputs/a-review-20261207-r3b/summary.json`；未设 `PYTHONPATH=src` 的首轮环境失败报告见 `outputs/a-review-20261207-r3`）；前端 173 单测、128 浏览器用例、八页四档性能、构建与预算通过。
 - 未推送。C2 的 A 侧 typed debt 无损映射仍待 A 提供映射事实。
 
 ## 2026-12-07 D3 生命周期与备份恢复（本地部分）
