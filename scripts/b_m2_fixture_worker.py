@@ -45,7 +45,7 @@ def fixture_adapter(framework):
     root = Path(os.environ["RUN_ROOT"])
     destinations = Destinations.from_env(os.environ, root)
 
-    async def plan(task):
+    async def plan(task, history=()):
         item = json.loads(plan_path(Path.cwd(), task).read_text(encoding="utf-8"))
         name, args = item["name"], item["arguments"]
         if name not in destinations.tool_names():
