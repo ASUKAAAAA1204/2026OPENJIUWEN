@@ -94,6 +94,53 @@ def test_stop_conversation_while_waiting_for_approval_then_send_next_round(platf
     assert not (platform.config.workspaces[0].path / "x.txt").exists()
 
 
+def test_claim_binds_previous_successful_markdown_only_in_same_conversation(platform):
+    url = "/api/v27/conversations"
+
+    def create(key):
+        response = platform.client.post(url, headers=platform.fresh_headers(key), json={
+            "request_id": key, "title": "Conversation", "framework": "openJiuwen",
+            "workspace_id": "workspace", "skill_id": "code-assistant", "skill_version": "1.0.0",
+            "expected_context_revision": platform.run_context()["revision"],
+        })
+        assert response.status_code == 200, response.text
+        return url + "/" + response.json()["conversation"]["conversation_id"]
+
+    def send(detail, key, message):
+        response = platform.client.post(detail + "/rounds", headers=platform.fresh_headers(key),
+                                        json={"request_id": key, "text": message})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    detail = create("create-ref")
+    first = send(detail, "first-ref", "Create a Markdown note with your own filename.")
+    turn = first["turn_id"]
+    assert platform.claim()["previous_markdown_path"] is None
+    platform.event(turn, "ref-start", "turn_started", {"turn_id": turn, "run_id": first["run_id"], "segment": 1})
+    intent = platform.intent(turn, "DEC-REF", "file_write", "write_file",
+                             {"path": "picked-by-agent.md", "content": "# Note\nBody"})
+    item = platform.client.get("/api/v27/approvals").json()[0]
+    approved = platform.client.post(f"/api/v27/approvals/{intent['approval_id']}/respond",
+                                    headers=platform.fresh_headers("ref-approve"),
+                                    json={"result": "approve", "note": "fixture",
+                                          "approved_args_digest": item["args_digest"],
+                                          "expected_revision": item["revision"], "request_id": "ref-approve"})
+    assert approved.status_code == 200, approved.text
+    platform.result("DEC-REF", intent["attempt_id"])
+    platform.finish(turn)
+    other = send(create("create-other-ref"), "other-ref", "Modify the previous title.")
+    claim = platform.claim()
+    assert claim["turn_id"] == other["turn_id"] and claim["previous_markdown_path"] is None
+    platform.event(other["turn_id"], "other-ref-start", "turn_started",
+                   {"turn_id": other["turn_id"], "run_id": other["run_id"], "segment": 1})
+    platform.finish(other["turn_id"])
+    second = send(detail, "second-ref", "Modify the previous title.")
+    claim = platform.claim()
+    assert claim["turn_id"] == second["turn_id"]
+    assert claim["previous_markdown_path"] == "picked-by-agent.md"
+    assert "picked-by-agent.md" not in str(claim["history"])
+
+
 def test_create_list_and_read_conversations_are_owner_scoped(platform):
     url = "/api/v27/conversations"
     context = platform.run_context()

@@ -14,12 +14,49 @@ from typing import Any
 from ..auth import rbac
 from ..config import PlatformConfig
 from ..ledger.canonical import utc_iso
+from ..ledger.snapshots import SnapshotStore
 from ..observability.metrics import METRICS
 from ..workers.registry import HEARTBEAT_LOST_SECONDS, framework_available
 from . import idempotency, lifecycle, turns
 from .lifecycle import RunRecord, active_turn
 
 _ACTIVE = ("starting", "active", "awaiting_approval")
+
+
+def _previous_markdown_path(db: sqlite3.Connection, turn_id: str, config: PlatformConfig) -> str | None:
+    from .decisions import protected_digest
+
+    # Restrict the lookup to earlier completed rounds in the same conversation.
+    row = db.execute(
+        "SELECT intent.body FROM agent_conversation_rounds current "
+        "JOIN agent_conversation_rounds prior ON prior.conversation_id=current.conversation_id "
+        "AND prior.ordinal < current.ordinal JOIN turns t ON t.turn_id=prior.turn_id "
+        "JOIN turn_events result ON result.turn_id=prior.turn_id AND result.type='tool_result' "
+        "JOIN events intent ON json_extract(intent.body,'$.decision_id')="
+        "json_extract(result.payload,'$.decision_id') "
+        "AND json_extract(intent.body,'$.event.type')='GATE_DECIDED' "
+        "AND json_extract(intent.body,'$.event.turn_id')=prior.turn_id "
+        "WHERE current.turn_id=? AND t.status='completed' "
+        "AND json_extract(result.payload,'$.status')='EXEC_FINISHED' "
+        "AND json_extract(intent.body,'$.event.intent.tool_name') "
+        "IN ('write_file','edit_markdown_title','delete_file') "
+        "ORDER BY prior.ordinal DESC,result.seq DESC LIMIT 1", (turn_id,)).fetchone()
+    if row is None:
+        return None
+    try:
+        event = json.loads(row["body"])["event"]
+        intent = event["intent"]
+        if intent["tool_name"] == "delete_file":
+            return None
+        snapshot = SnapshotStore.unwrap(SnapshotStore.read_ref(
+            db, event["args_snapshot_ref"], directory=config.storage.snapshots))
+        args = snapshot["args"]
+        if protected_digest(args) != (intent.get("args_after") or intent["args_digest"]):
+            return None
+        path = args.get("path")
+        return path if isinstance(path, str) and path.lower().endswith(".md") else None
+    except (KeyError, TypeError, ValueError, OSError):
+        return None
 
 
 class ExecutionError(ValueError):
@@ -166,6 +203,7 @@ def claim_turn(writer, config: PlatformConfig, *, worker: sqlite3.Row,
             "segment": turn["segment"], "request_id": turn["request_id"],
             "task": run.title, "framework": run.framework,
             "history": history,
+            "previous_markdown_path": _previous_markdown_path(db, turn["turn_id"], config),
             "workspace_id": run.workspace_id,
             "workspace_path": str(workspace.path) if workspace else "",
             "skill_id": run.skill_id, "skill_version": run.skill_version,

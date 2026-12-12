@@ -148,6 +148,7 @@ async def run(framework: str, *, adapter_factory=load_adapter) -> int:
                 policy_version=turn.get("policy_version"),
                 whitelist_version=turn.get("whitelist_version"),
                 history=tuple(history),
+                previous_markdown_path=turn.get("previous_markdown_path"),
                 git_allowed_remotes=tuple(turn.get("git_allowed_remotes") or ()),
                 git_allowed_branches=tuple(turn.get("git_allowed_branches") or ()),
                 command_limits=turn.get("command_limits"))

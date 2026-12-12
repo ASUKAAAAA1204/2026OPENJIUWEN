@@ -6,6 +6,7 @@ import ipaddress
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..ledger.canonical import digest_json, parse_json
 from .base import AdapterUnavailable
-from .tools import NAME_PATTERN, ToolError, ToolExecutor, ToolOutcomeUnknown, ToolViolation
+from .markdown_edit import replace_document_title
+from .tools import MAX_FILE_BYTES, NAME_PATTERN, ToolError, ToolExecutor, ToolOutcomeUnknown, ToolViolation
 
 
 class Arguments(BaseModel):
@@ -38,6 +40,12 @@ class FilePath(Arguments):
 
 class WriteFile(FilePath):
     content: str = Field(description="Complete UTF-8 file content")
+
+
+class EditMarkdownTitle(FilePath):
+    path: str = Field(description="Relative Markdown path, or @previous-markdown for the last file edited in this conversation",
+                      min_length=1)
+    title: str = Field(description="New plain-text title without Markdown markers", min_length=1, max_length=200)
 
 
 class Diagnostic(Arguments):
@@ -80,6 +88,8 @@ class Operation:
 
 OPERATIONS = {
     "write_file": Operation("file_write", "Write one workspace file", WriteFile, "文件写入", "written"),
+    "edit_markdown_title": Operation("file_write", "Replace the leading H1 of an existing Markdown file without rewriting its body",
+                                     EditMarkdownTitle, "标题修改", "title_updated"),
     "delete_file": Operation("file_delete", "Delete one existing regular workspace file", FilePath, "文件删除", "deleted"),
     "run_command": Operation("exec", "Check the Python or Git version", Diagnostic, "版本查询", "checked"),
     "http_request": Operation("network_write", "Send a short notification to the configured receiver",
@@ -140,7 +150,7 @@ class Destinations:
         return cls(notice_destination(notice) if notice else None, mirrors)
 
     def tool_names(self) -> tuple[str, ...]:
-        names = ["write_file", "delete_file", "run_command", "delegate_task"]
+        names = ["write_file", "edit_markdown_title", "delete_file", "run_command", "delegate_task"]
         if self.notice_url:
             names.append("http_request")
         if self.git_targets:
@@ -152,6 +162,11 @@ class WorkspaceExecutor(ToolExecutor):
     def __init__(self, *args, destinations: Destinations, **kwargs):
         super().__init__(*args, **kwargs)
         self.destinations = destinations
+
+    def execute(self, tool_name, args):
+        if tool_name == "edit_markdown_title":
+            return self.edit_markdown_title(args)
+        return super().execute(tool_name, args)
 
     def _path(self, value):
         path = super()._path(value)
@@ -168,6 +183,50 @@ class WorkspaceExecutor(ToolExecutor):
         if path.is_file() and path.stat().st_nlink > 1:
             raise ToolViolation("拒绝写入与其他路径共享内容的文件")
         return super().write_file(args)
+
+    def edit_markdown_title(self, args):
+        value, title = args.get("path"), args.get("title")
+        path = self._path(value)
+        if self.workspace / value != path or path.suffix.lower() != ".md":
+            raise ToolViolation("仅允许修改工作区内直接指定的 Markdown 文件")
+        if not isinstance(title, str) or len(title) > 200:
+            raise ToolViolation("标题必须为最多 200 个字符的字符串")
+        before = path.stat()
+        def signature(info: os.stat_result) -> tuple[int, ...]:
+            return (info.st_dev, info.st_ino, info.st_nlink, info.st_mode,
+                    info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise ToolViolation("拒绝修改非普通文件或共享内容的文件")
+        with path.open("rb") as source:
+            opened = os.fstat(source.fileno())
+            if (not stat.S_ISREG(opened.st_mode)
+                    or signature(path.stat()) != signature(before)
+                    or (opened.st_size, opened.st_mtime_ns) != (before.st_size, before.st_mtime_ns)):
+                raise ToolViolation("读取前目标文件已变化")
+            original = source.read(MAX_FILE_BYTES + 1)
+            if signature(os.fstat(source.fileno())) != signature(opened):
+                raise ToolViolation("读取期间目标文件已变化")
+        if len(original) > MAX_FILE_BYTES:
+            raise ToolError("文件超过编辑上限")
+        try:
+            updated = replace_document_title(original, title)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        if len(updated) > MAX_FILE_BYTES:
+            raise ToolError("编辑结果超过上限")
+        if updated != original:
+            fd, temp_name = tempfile.mkstemp(prefix=".temis-title-", dir=path.parent)
+            temp = Path(temp_name)
+            try:
+                with os.fdopen(fd, "wb") as target:
+                    target.write(updated)
+                temp.chmod(stat.S_IMODE(before.st_mode))
+                if self._path(value) != path or signature(path.stat()) != signature(before):
+                    raise ToolViolation("编辑期间目标文件已变化")
+                os.replace(temp, path)
+            finally:
+                temp.unlink(missing_ok=True)
+        return {"ok": True, "bytes": len(updated), "summary": "Markdown 标题已更新"}
 
     def _git_binary(self) -> str:
         location = shutil.which("git")

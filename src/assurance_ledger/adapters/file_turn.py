@@ -158,6 +158,10 @@ class FileAdapter:
                 raise RuntimeError("模型步骤重复调用")
             try:
                 step = await self.plan(request.task, request.history)
+                if (step.tool_name == "edit_markdown_title"
+                        and step.arguments.get("path") == "@previous-markdown"
+                        and not request.previous_markdown_path):
+                    raise ModelTurnError("本会话没有可用于该修改的上一份 Markdown 文件")
             except ModelTurnError as exc:
                 model_error = exc
                 raise
@@ -196,6 +200,14 @@ class FileAdapter:
             """Write one UTF-8 file in the authorized workspace."""
             return await execute("write_file", {"path": path, "content": content})
 
+        async def edit_markdown_title(path: str, title: str) -> str:
+            """Replace only the leading H1 of an existing workspace Markdown file."""
+            args = {"path": path, "title": title}
+            if path != "@previous-markdown":
+                return await execute("edit_markdown_title", args)
+            return await execute("edit_markdown_title", args,
+                                 {"path": request.previous_markdown_path, "title": title})
+
         async def delete_file(path: str) -> str:
             """Delete one existing regular file in the authorized workspace."""
             return await execute("delete_file", {"path": path})
@@ -219,7 +231,8 @@ class FileAdapter:
             args = {"task": task} if title is None else {"task": task, "title": title}
             return await execute("delegate_task", args)
 
-        available = {"write_file": write_file, "delete_file": delete_file, "run_command": run_command,
+        available = {"write_file": write_file, "edit_markdown_title": edit_markdown_title,
+                     "delete_file": delete_file, "run_command": run_command,
                      "http_request": http_request, "git_publish": git_publish,
                      "delegate_task": delegate_task}
         handlers = {name: available[name] for name in self.destinations.tool_names()}

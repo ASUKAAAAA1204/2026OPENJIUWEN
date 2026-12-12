@@ -36,6 +36,7 @@ def default_tools() -> tuple[ToolEntry, ...]:
     return (
         ToolEntry("read_file", "read_only", "workspace", None),
         ToolEntry("write_file", "write", "workspace", "file_write"),
+        ToolEntry("edit_markdown_title", "write", "workspace", "file_write"),
         ToolEntry("delete_file", "write", "workspace", "file_delete"),
         ToolEntry("run_command", "mixed", "workspace", "exec"),
         ToolEntry("http_request", "write", "workspace", "network_write"),
