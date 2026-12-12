@@ -17,6 +17,12 @@ async def fixture_step(_settings, task, tools, history=()):
     if task == "本机对话验收：确认第二条消息已收到":
         return file_turn.ModelStep("local-fixed-sdk-test", "第二条合成消息已收到。")
     cases = {
+        "本机对话验收：创建一份自行命名的说明": ("write_file", {
+            "path": "worker-chosen-note.md", "content": "# 原标题\r\n正文不参与之后的提示。\r\n",
+        }),
+        "本机对话验收：把刚才那份说明的标题改成验收通过": ("edit_markdown_title", {
+            "path": "@previous-markdown", "title": "验收通过",
+        }),
         "本机对话验收：删除隔离测试文件": ("delete_file", {"path": "browser-sdk-proof.txt"}),
         "本机对话验收：查询 Git 版本": ("run_command", {"argv": ["git", "--version"]}),
         "本机对话验收：发布到隔离裸库": ("git_publish", {

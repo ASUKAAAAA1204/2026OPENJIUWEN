@@ -179,3 +179,4 @@ PowerShell 7：`& scripts/verify_ui_central_local.ps1 -Conversation -SdkFramewor
 - 新的 `edit_markdown_title` 复用 `file_write` 决策类。模型选择 `@previous-markdown` 时，中央服务根据同会话早先完成轮次的成功结果及参数快照定位候选文件，本地 worker 在提交审批前换成真实路径；新增引用不会把路径或正文附入模型历史。缺少安全可用的引用时不调用工具。执行器只改变 Markdown 开头一级标题。
 - 平台和适配器用例分别验证同会话路径、跨会话隔离、审批前无许可、批准后正文不变并记账、拒绝不执行。修改后的 Python 3.12 本机全量 `tests` 单轮复验：退出 0，1100 通过、3 跳过、1 条依赖弃用提醒，145.12 秒。
 - 上面两条实现缺口在本地代码已处理；它们对应的三框架真实在线追问及浏览器审批复验仍待签收。真实语音和网络 Git 发布也未签收。
+- 本地浏览器跨轮复验已通过：`scripts/verify_ui_central_local.ps1 -Conversation -SdkFramework <框架名>` 在真实 Vue、中央服务和原生 SDK 进程上先创建由 worker 选定路径的文件，刷新之后在原会话发送不含文件名的追问，批准前文件字节未变，批准后只改标题。三框架两轮回执见 `outputs/ui-a-closed-20261212-{113257,113419,113511}/browser/conversation-markdown-smoke.json`，依次为 openJiuwen、LangGraph、OpenAI Agents SDK。模型是固定本地夹具，不关闭线上模型理解验收。

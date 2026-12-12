@@ -94,6 +94,42 @@ try {
   assert.equal(first.conversation_id, second.conversation_id)
   assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('conversation'), id)
   const tested = [first, second]
+  const markdownPath = join(workspace, 'worker-chosen-note.md')
+  const beforeEdit = '# 原标题\r\n正文不参与之后的提示。\r\n'
+  const afterEdit = '# 验收通过\r\n正文不参与之后的提示。\r\n'
+  async function approveMarkdown(round) {
+    const item = page.locator('article').filter({
+      has: page.getByRole('heading', { name: new RegExp('^第 ' + round.ordinal + ' 轮') }),
+    })
+    const approval = item.getByRole('region', { name: '对话内工具审批' })
+    await approval.getByText('等待审批', { exact: true }).waitFor()
+    await approval.getByLabel('已核对操作范围和参数').check()
+    const [response] = await Promise.all([
+      page.waitForResponse(value => endpoint(value, '/respond', 'POST')),
+      approval.getByRole('button', { name: '批准此工具' }).click(),
+    ])
+    assert.equal(response.status(), 200)
+    assert.equal((await response.json()).run_id, round.run_id)
+    await item.getByRole('heading', { name: '第 ' + round.ordinal + ' 轮 · completed' }).waitFor()
+    await item.getByText(/^EXEC_FINISHED/).waitFor()
+  }
+  const markdown = await send('本机对话验收：创建一份自行命名的说明')
+  await approveMarkdown(markdown)
+  assert.equal(await readFile(markdownPath, 'utf8'), beforeEdit)
+  await page.reload()
+  await page.getByRole('heading', { name: '第 ' + markdown.ordinal + ' 轮 · completed' }).waitFor()
+  const edit = await send('本机对话验收：把刚才那份说明的标题改成验收通过')
+  await page.getByRole('region', { name: '对话内工具审批' })
+    .getByText('等待审批', { exact: true }).waitFor()
+  assert.equal(await readFile(markdownPath, 'utf8'), beforeEdit)
+  await approveMarkdown(edit)
+  assert.equal(await readFile(markdownPath, 'utf8'), afterEdit)
+  assert.notEqual(markdown.run_id, edit.run_id)
+  assert.equal(markdown.conversation_id, edit.conversation_id)
+  await writeFile(join(output, 'conversation-markdown-smoke.json'), JSON.stringify({
+    framework, model: 'fixed local fixture', runs: [markdown.run_id, edit.run_id],
+    reload: true, unchanged_before_approval: true, only_title_changed: true,
+  }, null, 2) + '\n')
   const negativeApprovals = []
   for (const mode of ['reject', 'timeout']) {
     const sent = await send('本机对话验收：删除隔离测试文件')
