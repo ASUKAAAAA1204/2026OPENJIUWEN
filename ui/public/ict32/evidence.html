@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="state-trust" content="__OPERATOR_VERIFY_ONLY_PUBKEY__">
+<meta name="audience-trust" content="__LOCAL_AUDIENCE_SHA256__">
+<title>财报复核 · 天序明衡</title>
+<style>
+:root{color-scheme:light;--ink:#152c36;--quiet:#4f6570;--line:#ced9d9;--paper:white;--teal:#056553;--mint:#e3f4ed;--warn:#8e431b;--serif:Georgia,"Noto Serif CJK SC",serif;font:16px/1.55 system-ui,"Microsoft Yahei",sans-serif;color:var(--ink);background:#f3f6f5}
+*{box-sizing:border-box}body,h1,h2,p,dl,dd{margin:0}body{font-kerning:normal;overflow-wrap:anywhere}
+[hidden]{display:none!important}button,select{font:inherit;color:inherit;max-width:100%;min-height:46px}button,summary,select{cursor:pointer}button[disabled],select[disabled]{cursor:not-allowed;color:#5b6c73;background:#e9eeef;border-color:#d6dfe1}
+button{border:1px solid #a2b2b7;padding:.52rem 1rem;background:white;border-radius:7px;font-weight:620}
+button:not([disabled]):hover{background:#edf6f4}button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #1473bb;outline-offset:4px}
+a{color:var(--teal)}.skip{position:absolute;top:-20rem;left:1rem;background:white;padding:.5rem 1rem}.skip:focus{top:.5rem}
+.wrapper{max-width:1140px;margin:0 auto;padding-inline:clamp(16px,4vw,50px)}
+header{background:#152d36;color:white}.header-inner{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:68px}
+.logo{font-size:1.09rem;letter-spacing:.11em;font-weight:650;display:flex;align-items:center;gap:10px}
+.logo svg{width:25px;height:28px}.edition{font-size:.77rem;letter-spacing:.11em;color:#c8dfdd}
+main{padding-block:clamp(20px,4vw,52px) 24px}
+.intro{display:flex;justify-content:space-between;align-items:center;gap:.85rem;flex-wrap:wrap;margin-bottom:1.5rem}
+.eyebrow{font-size:.76rem;color:var(--teal);font-weight:670;letter-spacing:.12em}
+h1{font-size:clamp(1.58rem,3.9vw,2.22rem);letter-spacing:.025em;font-weight:655;margin:.22rem 0}
+.sub,.hint,footer{font-size:.88rem;color:var(--quiet)}.light{color:var(--quiet);font-size:.82rem}
+.auth{font-size:.83rem;display:inline-flex;align-items:center;gap:.55rem;flex-wrap:wrap;border:1px solid var(--line);padding:.42rem .75rem;border-radius:6px;background:white;font-weight:570}
+.auth:before{content:"";display:block;width:8px;height:8px;border-radius:50%;background:currentColor}
+.auth[data-level="good"]{background:var(--mint);border-color:#b7d8cc;color:#075744}
+.auth[data-level="stop"]{background:#fff4e5;color:#804218;border-color:#dec2a1}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px;align-items:stretch}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;min-width:0;padding:clamp(18px,2.6vw,28px)}
+.card-title{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:1.25rem}
+h2{font-size:1.1rem;letter-spacing:.025em;font-weight:665}
+.index{font:500 1rem var(--serif);color:var(--teal);padding-right:8px}
+label{display:block;margin-bottom:.3rem;font-size:.9rem;font-weight:560}
+select{display:block;width:100%;border-radius:7px;border:1px solid #81989f;background:white;padding:.5rem .55rem;text-overflow:ellipsis}
+.field+.field{margin-top:1rem}.actions{display:flex;align-items:center;gap:.5rem;margin-top:1.35rem;flex-wrap:wrap}
+#inspect{flex:1}#inspect:enabled{background:var(--teal);color:white;border-color:#065343}#inspect:enabled:hover{background:#054f43}
+#status{margin-top:1.1rem;font-size:.94rem;font-weight:600}#guidance{margin-top:.3rem}
+#status[data-level="stop"]{color:var(--warn)}#status[data-level="good"]{color:#075744}
+#desk-result{display:flex;flex-direction:column;background:#fcfdfd;border-top:3px solid var(--teal)}
+#empty{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.7rem;padding:1rem .3rem 1.8rem}
+#empty svg{width:66px;color:#558278}#empty-title{font-weight:620}#empty-text{max-width:30ch}
+#result{display:flex;flex-direction:column;gap:.75rem}
+#label{font-weight:600;font-size:.98rem}
+#amount{font-size:clamp(1.22rem,2.6vw,1.7rem);font-variant-numeric:tabular-nums;color:var(--teal);font-weight:655;line-height:1.3;word-break:normal}
+#coordinate{border-left:3px solid #2f8472;padding-left:.75rem;font-size:.93rem}
+#dismiss{align-self:flex-start;margin-top:.3rem;font-size:.86rem;min-height:44px;padding:.4rem .8rem}
+#proof{margin-top:18px;border:1px solid var(--line);background:white;border-radius:10px;padding:.1rem 1.1rem}
+summary{padding:.8rem 0;min-height:46px;font-weight:570;font-size:.92rem}summary::marker{color:var(--teal)}
+#verify-items{display:grid;gap:.65rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));padding-block:.5rem}
+.record{background:#f2f7f5;border-left:3px solid var(--teal);padding:.75rem 1rem;border-radius:5px}
+.record[data-level="stop"]{background:#fff5e8;border-color:var(--warn)}
+.record p{font-size:.86rem}.record p:first-child{font-size:.94rem;font-weight:600;margin-bottom:.2rem}
+.record code{font:normal .84rem ui-monospace,monospace;margin-right:.35rem}
+#proof .sub{margin-bottom:.85rem}footer{line-height:1.8;padding-top:1.25rem}
+@media(max-width:750px){.workspace{grid-template-columns:1fr;gap:.85rem}.intro{margin-bottom:1rem;gap:.75rem}.header-inner{min-height:53px}.edition{font-size:.67rem}.logo{font-size:1rem}.card-title{margin-bottom:.8rem}.field+.field{margin-top:.75rem}.actions{margin-top:1rem}.actions button{padding-inline:.7rem}#status{margin-top:.85rem}#empty{padding:.25rem 0 .75rem;gap:.35rem}#empty svg{display:none}#proof{margin-top:.85rem}#proof summary{line-height:1.5}#amount{font-size:clamp(1.08rem,5.2vw,1.55rem)}}
+@media(prefers-reduced-motion:no-preference){#inspect[aria-busy="true"]{background-image:linear-gradient(110deg,#e9eeef 30%,#f4faf8 50%,#e9eeef 70%);background-size:200% 100%;animation:load 1.6s ease-in-out infinite}@keyframes load{from{background-position:100%}to{background-position:-100%}}}
+@media(forced-colors:active){.auth,.record,.card{border:1px solid CanvasText}}
+</style>
+</head>
+<body>
+<a class="skip" href="#source">跳到来源选择</a>
+<header><div class="wrapper header-inner">
+<div class="logo"><svg viewBox="0 0 26 28" fill="none" aria-hidden="true"><path d="M2 5L13 1L24 5V17L13 27L2 17Z" stroke="#91d5bc" stroke-width="1.5"/><path d="M7 9H19M7 13H13M7 17L11.5 20.5L19 13" stroke="white" stroke-width="1.7"/></svg>天序明衡</div>
+<span class="edition">3.2 &nbsp; / &nbsp; 本机只读</span>
+</div></header>
+<main class="wrapper">
+<div class="intro">
+<div><p class="eyebrow">证据工作台</p><h1>财报摘录复核</h1><p class="sub">核对年报页码、报表期间与营业收入。</p></div>
+<p class="auth" id="live-auth" role="status">正在核对本机状态</p>
+</div>
+<div class="workspace">
+<section class="card" aria-labelledby="pick-title">
+<div class="card-title"><h2 id="pick-title"><span class="index" aria-hidden="true">01</span>选取证据</h2><span class="light" id="count">读取目录中</span></div>
+<div class="field"><label for="source">公开来源</label><select id="source" disabled></select></div>
+<div class="field"><label for="row">报表行</label><select id="row" disabled></select></div>
+<div class="actions"><button id="inspect" disabled>核验摘录</button><button id="refresh">刷新授权目录</button></div>
+<div role="status" aria-atomic="true"><p id="status">正在检查当前授权</p><p id="guidance" class="hint">核验前不显示金额。</p></div>
+</section>
+<section class="card" id="desk-result" aria-labelledby="result-title">
+<div class="card-title"><h2 id="result-title"><span class="index" aria-hidden="true">02</span>证据定位</h2><span class="light" id="evidence-state">尚未核验</span></div>
+<div id="empty">
+<svg viewBox="0 0 64 72" fill="none" aria-hidden="true"><path d="M12 4H39L54 19V63C54 66 52 68 49 68H12C9 68 7 66 7 63V9C7 6 9 4 12 4ZM39 4V19H54M17 29H42M17 37H36M17 45H31" stroke="currentColor" stroke-width="2.4"/><circle cx="42" cy="48" r="9" fill="#fcfdfd" stroke="currentColor" stroke-width="2.4"/><path d="M49 55L57 63" stroke="currentColor" stroke-width="2.4"/></svg>
+<p id="empty-title">选好后核验</p><p id="empty-text" class="hint">复核结果只在当前授权有效时显示。</p>
+</div>
+<div id="result" hidden>
+<p id="label"></p><p class="light">合并利润表 · 营业收入</p><p id="amount" dir="ltr"></p>
+<p id="coordinate"></p>
+<p class="hint">在对应年份的年报中找到该页，核对合并利润表的营业收入行与所示列。</p>
+<button id="dismiss">清除摘录（Esc）</button>
+</div>
+</section>
+</div>
+<details id="proof"><summary id="inspect-details">查看授权与撤权记录</summary>
+<div id="verify-items"></div>
+<p class="sub">只列本机签名有效、适用于当前查阅范围的状态。未列出不等于撤权；短编号用于区分来源和查看范围，不代表真实身份。签名不是发行人签章。</p>
+</details>
+<footer>仅核验已映射的公开报表行，不签发、不审批。切到后台、离线或本行授权更新会清除摘录。恢复后须手动核验，已看过的内容无法召回。</footer>
+</main><script src="/app.js"></script>
+</body>
+</html>
+

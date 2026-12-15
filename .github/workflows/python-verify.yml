@@ -37,6 +37,26 @@ jobs:
       - name: Contract docs must match runtime
         run: git diff --exit-code -- docs/api/generated
 
+  ict32-recompute:
+    name: ict32-recompute-py312
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install engine test dependency
+        run: |
+          python -m pip install --disable-pip-version-check pytest pymupdf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: ICT 3.2 engine contract and public-disclosure replay
+        run: python -m pytest tests/test_ict32_recompute.py -q
+      - name: ICT 3.2 public filing rehearsal
+        run: python -B scripts/ict32_case.py
+
   verify:
     name: ${{ matrix.profile }}-py312
     runs-on: windows-latest

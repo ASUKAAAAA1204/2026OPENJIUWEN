@@ -18,12 +18,12 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright, expect
 from ict32_session import with_logout
-from ict32_verify import check, integrate, projection
+from ict32_verify import check, integrate, private_roots, projection
 
 
-def sample(src, tmp):
+def sample(tmp):
     # Exercise the SQL layer separately from Linux's private_path gate.
-    sys.path.insert(0, str(src / "D32-002-v2-local"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/assurance_ledger/recompute"))
     import adapter
     import impact_rules
     from ict32_case import build
@@ -159,14 +159,25 @@ def test(d, positive):
 
 
 if __name__ == "__main__":
-    src = Path(__file__).resolve().parents[1] / "outputs/ict32-local/OJ32"
+    repo = Path(__file__).resolve().parents[1]
+    staged = repo / "tests/data/ict32/backend"
+    if staged.is_dir():
+        backend = {"lease_office.py": staged / "lease_office.py",
+                   "v2/evidence_office.py": staged / "evidence_office.py"}
+    else:
+        local, _ = private_roots(repo)
+        backend = {"lease_office.py": local / "OJ32/lease_office.py",
+                   "v2/evidence_office.py": local / "OJ32/v2/evidence_office.py"}
     with TemporaryDirectory() as tmp:
         copy = Path(tmp) / "OJ32"
-        for name in ["FE/ui-p1/app.js", "FE/ui-p1/evidence.html", "lease_office.py",
-                     "v2/evidence_office.py"]:
-            (copy / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src / name, copy / name)
-        review = sample(src, Path(tmp))
+        sources = {**backend,
+                   "FE/ui-p1/app.js": repo / "ui/public/ict32/app.js",
+                   "FE/ui-p1/evidence.html": repo / "ui/public/ict32/evidence.html"}
+        for name, origin in sources.items():
+            dest = copy / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(origin, dest)
+        review = sample(Path(tmp))
         integrate(copy, review)
         test(copy, inspect_projection(copy, *review))
         print("PASS: SQL replay, review scope and mobile rendering")

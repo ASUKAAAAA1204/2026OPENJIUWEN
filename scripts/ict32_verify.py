@@ -20,6 +20,17 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def private_roots(repo):
+    """验收级复跑需要私有交付树；公开仓库只保留增量、方法与脱敏结果。"""
+    local = Path(os.environ.get("ICT32_LOCAL", repo / "outputs/ict32-local"))
+    baseline = Path(os.environ.get("ICT32_BASELINE", repo / "outputs/MIKU-20261215/05_rebuild/d379"))
+    for label, path in (("ICT32_LOCAL/OJ32", local / "OJ32"), ("ICT32_BASELINE", baseline)):
+        if not path.is_dir():
+            raise SystemExit(f"缺少私有验收树 {label}：{path}；"
+                             "设置 ICT32_LOCAL 与 ICT32_BASELINE 后重试")
+    return local, baseline
+
+
 def verify(repo, source, reports, baseline):
     manifest = json.loads((source / "v2/FROZEN-INPUTS.json").read_bytes())
     counts = {}
@@ -66,7 +77,7 @@ def prepare_review(d):
     from ict32_case import build
     sys.path.insert(0, str(d / "D32-002-v2-local"))
     import impact_rules as rules
-    event = build(rules, d, d.parent / "reports")
+    event = build(rules, manifest=d / "v2/FROZEN-INPUTS.json", reports=d.parent / "reports")
     queue = d.parent / "review.sqlite"
     cmd = [sys.executable, "-B", d / "D32-002-v2-local/adapter.py", queue]
     raw = rules.canonical(event).encode()
@@ -175,10 +186,9 @@ def main():
     mode.add_argument("--demo", action="store_true", help="open an interactive Linux Chromium session")
     opts = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
-    local = repo / "outputs/ict32-local"
+    local, baseline = private_roots(repo)
     source = local / "OJ32"
     reports = local / "public"
-    baseline = repo / "outputs/MIKU-20261215/05_rebuild/d379"
     info = verify(repo, source, reports, baseline)
     print(json.dumps(info), flush=True)
     if opts.run or opts.demo:

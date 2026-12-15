@@ -8,15 +8,14 @@ import sys
 from tempfile import mkdtemp
 from importlib.metadata import version
 
-from ict32_verify import check, verify
+from ict32_verify import check, private_roots, verify
 
 
 def main():
     check(__debug__, "normal Python required")
     repo = Path(__file__).resolve().parents[1]
-    local = repo / "outputs/ict32-local"
+    local, base = private_roots(repo)
     d = local / "OJ32"
-    base = repo / "outputs/MIKU-20261215/05_rebuild/d379"
     reports = local / "public"
     check(shutil.which("pdftotext"), "pdftotext required on PATH")
     receipt = verify(repo, d, reports, base)

@@ -1,4 +1,7 @@
-"""ICT public filing rehearsal. Requires PyMuPDF 1.27.2.3 and local D32-002."""
+"""ICT 3.2 public filing rehearsal; frozen inputs live in fixtures/ict32 and the engine in src/.
+
+Run from the repository root: python -B scripts/ict32_case.py
+"""
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -9,8 +12,10 @@ import tempfile
 
 import pymupdf
 
-ROOT = Path(__file__).resolve().parents[1] / "outputs/ict32-local"
-RULES = ROOT / "OJ32/D32-002-v2-local"
+REPO = Path(__file__).resolve().parents[1]
+FIXTURES = REPO / "fixtures" / "ict32"
+MANIFEST = FIXTURES / "frozen" / "FROZEN-INPUTS.json"
+REPORTS = FIXTURES / "public"
 MONEY = r"(-?\d{1,3}(?:,\d{3})*\.\d{2})"
 
 
@@ -31,9 +36,10 @@ def amounts(text, count):
     return tuple(int(Decimal(x.replace(",", "")) * 100) for x in row)
 
 
-def build(rules, source_dir=ROOT / "OJ32", reports=ROOT / "public"):
-    manifest = json.loads((source_dir / "v2/FROZEN-INPUTS.json").read_bytes())
-    docs = {Path(d["filename"]).stem: d for d in manifest["public_documents"]}
+def build(rules, manifest=None, reports=None):
+    frozen = json.loads(Path(manifest or MANIFEST).read_bytes())
+    reports = Path(reports or REPORTS)
+    docs = {Path(d["filename"]).stem: d for d in frozen["public_documents"]}
     rows = []
     for name in ("original", "corrected"):
         text = read_page(docs[name], 128, reports)
@@ -68,8 +74,8 @@ def build(rules, source_dir=ROOT / "OJ32", reports=ROOT / "public"):
 
 
 def main():
-    sys.path.insert(0, str(RULES))
-    import impact_rules as rules
+    sys.path.insert(0, str(REPO / "src"))
+    from assurance_ledger.recompute import impact_rules as rules
     event = build(rules)
     result = rules.reduce_event(event)
     require([(r["decision_id"], r["impact_kind"], r["owner_ref"]) for r in result["affected"]]
@@ -78,7 +84,7 @@ def main():
     require(result["action"] == "HUMAN_REVIEW_ONLY", "action")
     require(rules.digest(event["history"]) == event["history_digest"], "history modified")
     require(rules.reduce_event(event) == result, "unstable review ids")
-    out = Path(tempfile.mkdtemp(dir=ROOT, prefix="case-"))
+    out = Path(tempfile.mkdtemp(prefix="ict32-case-"))
     for filename, obj in [("event", event), ("review", result)]:
         (out / (filename + ".json")).write_text(rules.canonical(obj), encoding="utf8")
     print(out)

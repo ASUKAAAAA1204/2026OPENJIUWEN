@@ -463,3 +463,11 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 **证据**：`outputs/b1-controls-20261208-r3/report.json`，三框架 24/24（每框架 7 个控制场景 `deny/failed/allow/rewrite/notice/delegate/cancel` + `resume` 三段），147 条事件，`offline_verification=PASS`，链验证通过；另保留 `outputs/b1-delegate-j`、`outputs/b1-delegate-graph`、`outputs/b1-delegate-agents` 单场景报告。
 
 **边界**：固定模型离线运行，非在线 DeepSeek；worker 工具面覆盖 6/11 类，`policy_decision`、`human_ack`、`abort`、`run_close`、`final_claim` 仍为平台侧语义，未纳入 worker 矩阵；本机 venv 修复属环境补齐，锁文件本身无需变更。未推送。
+
+### 2026-12-15 ICT 3.2 仓库内整合
+
+**内容**：把 3.2 从 `outputs/ict32-local`（被 `.gitignore` 忽略）与 `新建文件夹` 的散件整理成仓库内可运行的版本。复核引擎入 `src/assurance_ledger/recompute/`（`impact_rules.py` 197 行、`adapter.py` 131 行、`selftest.py` 158 行，`adapter` 改为包内/目录内双模式导入）；冻结清单与四份披露原件入 `fixtures/ict32/`；只读查阅页入 `ui/public/ict32/`；P1 后端与门禁的 15 个源码件入 `tests/data/ict32/` 作夹具；38 件交付包去重后归档 `docs/ICT-3.2/bundles/`（`bundles/` 列入 `.gitignore`，仓库只跟踪 `BUNDLE-INDEX.md`）。`scripts/ict32_case.py` 改为从 `fixtures/ict32` 取数、从 `src` 导入引擎；`ict32_verify.py`、`ict32_sdk.py`、`ict32_session_test.py` 引入 `private_roots()`，支持 `ICT32_LOCAL`/`ICT32_BASELINE` 覆盖并在缺树时报明确错误。
+
+**证据**：`python -m pytest tests/test_ict32_recompute.py -q` 为 22 passed、1 skipped；`python -B scripts/ict32_case.py` 输出 `screen` 为 `OUTCOME_CHANGED`、`watch` 为 `SUPPORT_CHANGED`，新金额均为 1,003,411,310.27 分；`python -B scripts/ict32_session_test.py`（Chromium 1248）两段 PASS——SQL 重放与移动端复核渲染、Chromium 跨标签退出与迟到响应抑制；`python -B scripts/ict32_verify.py` 核验 1,970 个基线文件、44 个模块文件、3 份依赖与 4 份披露文件。前端 `app.js` 与 `evidence.html` 的 SHA-256 与交付包原件逐字节一致。
+
+**边界**：22 条为 `impact_rules` 纯函数断言，`adapter` 的 16 条持久化断言（幂等重放、四线程收敛、SQL 拒删、注入回滚）依赖 `os.geteuid` 等 POSIX 语义，在 Windows 上跳过，未在本次执行；`ict32_verify.py --run` 的完整九组门禁仍需私有交付树与 `pin/{W,R,I}` 三份 ZIP，未纳入仓库。未提交。

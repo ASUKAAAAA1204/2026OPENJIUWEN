@@ -57,3 +57,6 @@ desktop.ini
 
 # M0 isolated environments
 .venv-*/
+
+# ICT 3.2 交付包原件：含私有复跑件，仅本地归档，仓库只保留 BUNDLE-INDEX.md
+docs/ICT-3.2/bundles/
