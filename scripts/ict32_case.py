@@ -19,8 +19,8 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def read_page(doc, page):
-    data = (ROOT / "public" / doc["filename"]).read_bytes()
+def read_page(doc, page, reports):
+    data = (reports / doc["filename"]).read_bytes()
     require(sha256(data).hexdigest() == doc["sha256"], doc["filename"])
     with pymupdf.open(stream=data, filetype="pdf") as pdf:
         return " ".join(pdf[page - 1].get_text().split())
@@ -31,18 +31,18 @@ def amounts(text, count):
     return tuple(int(Decimal(x.replace(",", "")) * 100) for x in row)
 
 
-def build(rules):
-    manifest = json.loads((ROOT / "OJ32/v2/FROZEN-INPUTS.json").read_bytes())
+def build(rules, source_dir=ROOT / "OJ32", reports=ROOT / "public"):
+    manifest = json.loads((source_dir / "v2/FROZEN-INPUTS.json").read_bytes())
     docs = {Path(d["filename"]).stem: d for d in manifest["public_documents"]}
     rows = []
     for name in ("original", "corrected"):
-        text = read_page(docs[name], 128)
+        text = read_page(docs[name], 128, reports)
         require("贵州振华风光半导体股份有限公司2024 年年度报告" in text, name)
         table = text.split("合并利润表", 1)[1]
         require("2024 年度 2023 年度" in table and "币种：人民币" in table, name)
         rows.append(amounts(table, 2))
     (old, comparative), (new, previous) = rows
-    notice = read_page(docs["notice"], 2)
+    notice = read_page(docs["notice"], 2, reports)
     section = notice.split("对合并利润表的影响：2024 年度", 1)[1]
     require("调整前金额 调整金额 调整后金额" in section, "notice columns")
     before, delta, after = amounts(section, 3)

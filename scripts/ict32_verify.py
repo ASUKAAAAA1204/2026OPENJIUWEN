@@ -62,7 +62,37 @@ def verify(repo, source, reports, baseline):
                 baseline_files=len(actual), tree=tree)
 
 
-def integrate(d):
+def prepare_review(d):
+    from ict32_case import build
+    sys.path.insert(0, str(d / "D32-002-v2-local"))
+    import impact_rules as rules
+    event = build(rules, d, d.parent / "reports")
+    queue = d.parent / "review.sqlite"
+    cmd = [sys.executable, "-B", d / "D32-002-v2-local/adapter.py", queue]
+    raw = rules.canonical(event).encode()
+    result = subprocess.check_output(cmd, input=raw)
+    check(result == subprocess.check_output(cmd, input=raw), "queue replay")
+    return projection(event, json.loads(result))
+
+
+def projection(event, result):
+    from decimal import Decimal
+    check(result["action"] == "HUMAN_REVIEW_ONLY" and result["source_digest"] == event["source_digest"]
+          and result["history_digest"] == event["history_digest"], "review provenance")
+    history = {h["decision_id"]: h["rule"] for h in event["history"]}
+    rows = result["affected"]
+    check([(r["decision_id"], r["impact_kind"], r["owner_ref"]) for r in rows] ==
+          [("screen", "OUTCOME_CHANGED", "demo-reviewer"), ("watch", "SUPPORT_CHANGED", "unassigned")],
+          "review scope")
+    amount = event["source"]["new_amount_minor"]
+    check(all(r["new_amount_minor"] == amount for r in rows), "amount mismatch")
+    return format(Decimal(amount)/100, ".2f"), [
+        dict(kind=r["impact_kind"], assigned=r["owner_ref"] != "unassigned",
+             threshold=str(Decimal(history[r["decision_id"]]["threshold_minor"])/10000000000),
+             reference=r["review_id"]) for r in rows]
+
+
+def integrate(d, review=None):
     """Apply the session extension only to a fresh verified working copy."""
     scripts = Path(__file__).resolve().parent
     shutil.copyfile(scripts / "ict32_session.py", d / "ict32_session.py")
@@ -73,6 +103,24 @@ def integrate(d):
     replace(d / "lease_office.py", "return office.make_server(desk, html, js), desk",
             "from ict32_session import with_logout\n    return with_logout(office.make_server, desk, html, js), desk")
     ui = d / "FE/ui-p1"
+    if review is not None:
+        amount, items = review
+        replace(d / "lease_office.py", "            return result", f"""            if (self.source_ids.get(source_id) == office.B
+                    and result.get("status") == "READ_ONLY_VERIFIED"
+                    and result.get("year") == result.get("filing_year") == 2024
+                    and result.get("page") == 128 and result.get("column") == "本期"
+                    and result.get("metric") == "营业收入" and result.get("currency") == "人民币元"
+                    and result.get("amount") == {amount!r}):
+                result = dict(result, review={items!r})
+            return result""")
+        replace(ui / "evidence.html", '<p id="coordinate"></p>',
+                '<p id="coordinate"></p><section id="review" hidden aria-label="更正复核清单"></section>')
+        replace(ui / "app.js", "function clear(){", (scripts / "ict32_review.js").read_text(
+            encoding="utf8") + "\nfunction clear(){\n  renderReview(null);")
+        replace(ui / "app.js", 'return !!row&&shaped(got,["status"',
+                'const {review,...base}=got??{};\n  return !!row&&(!Object.hasOwn(got??{},"review")||validReview(got))&&shaped(base,["status"')
+        replace(ui / "app.js", 'text("label",got.label);',
+                'renderReview(got.review);\n    text("label",got.label);')
     button = '<button id="refresh">刷新授权目录</button>'
     replace(ui / "evidence.html", button, button +
             '<button id="logout">退出查阅</button><span role="status" id="exit-status"></span>')
@@ -133,7 +181,7 @@ def main():
         for src, name in [(source, "OJ32"), (reports, "reports"), (baseline, "d379")]:
             shutil.copytree(src, work / name, copy_function=shutil.copyfile)
         verify(repo, work / "OJ32", work / "reports", work / "d379")
-        info["integrated"] = integrate(work / "OJ32")
+        info["integrated"] = integrate(work / "OJ32", prepare_review(work / "OJ32"))
         run(work, info)
 
 
