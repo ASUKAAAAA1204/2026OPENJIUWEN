@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>天序明衡 TemisGuard 系统设计书 · ICT 3.2</title>
+<style>
+:root{
+  --ink:#15242c; --body:#26363f; --quiet:#5a6b74; --line:#d8e0e3;
+  --accent:#0a5b4d; --paper:#fbfcfc; --code:#f2f5f5;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--paper); color:var(--body);
+  font:16px/1.78 "Source Han Serif SC","Noto Serif CJK SC",Georgia,"Microsoft YaHei",serif;
+  font-kerning:normal; overflow-wrap:anywhere;
+}
+main{max-width:920px; margin:0 auto; padding:56px 28px 96px}
+h1{font-size:1.72rem; line-height:1.35; color:var(--ink); margin:0 0 .3em; letter-spacing:.01em}
+h2{font-size:1.24rem; color:var(--ink); margin:2.6em 0 .7em; padding-bottom:.32em;
+   border-bottom:1px solid var(--line); letter-spacing:.01em}
+h3{font-size:1.04rem; color:var(--accent); margin:1.9em 0 .5em}
+p{margin:0 0 1em}
+strong{color:var(--ink); font-weight:600}
+a{color:var(--accent); text-decoration:none; border-bottom:1px solid rgba(10,91,77,.28)}
+a:hover{border-bottom-color:var(--accent)}
+ul,ol{margin:0 0 1em; padding-left:1.5em}
+li{margin:.28em 0}
+table{width:100%; border-collapse:collapse; margin:1.2em 0 1.6em; font-size:.93rem;
+  font-family:"Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif}
+thead th{background:#eef3f3; color:var(--ink); font-weight:600; text-align:left;
+  padding:.62em .7em; border-top:2px solid var(--ink); border-bottom:1px solid var(--ink)}
+tbody td{padding:.55em .7em; border-bottom:1px solid var(--line); vertical-align:top}
+tbody tr:last-child td{border-bottom:1px solid var(--ink)}
+td:first-child,th:first-child{padding-left:.35em}
+code{font-family:"Cascadia Mono",Consolas,"Courier New",monospace; font-size:.9em;
+  background:var(--code); padding:.12em .34em; border-radius:2px; color:#1f3a42}
+pre{background:var(--code); padding:1em 1.1em; overflow-x:auto; border-left:3px solid var(--accent);
+  margin:0 0 1.4em; font-size:.88rem; line-height:1.6}
+pre code{background:none; padding:0}
+img{max-width:100%; height:auto; display:block; margin:1.4em 0 .4em;
+  border:1px solid var(--line); background:#fff}
+hr{border:0; border-top:1px solid var(--line); margin:2.4em 0}
+blockquote{margin:0 0 1.2em; padding:.5em 0 .5em 1em; border-left:3px solid var(--line);
+  color:var(--quiet)}
+@media print{
+  body{background:#fff; font-size:11.5pt}
+  main{padding:0; max-width:none}
+  h2{page-break-after:avoid} table,pre,img{page-break-inside:avoid}
+}
+@media (max-width:640px){
+  main{padding:32px 18px 64px}
+  table{font-size:.86rem} thead th,tbody td{padding:.45em .5em}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>天序明衡 TemisGuard 系统设计书（证据换版重算与人工复核）</h1>
+<h2>应用场景与验收目标</h2>
+<p>天序明衡 TemisGuard 定位为<strong>投研结论的证据换版复核引擎</strong>。本设计书以年报更正后的人工复核作为核心演示与验收场景。</p>
+<p>一家上市公司更正了上一年度年报。合并利润表里，「其中：营业收入」从 1,063,107,423.37 元调整为 1,003,411,310.27 元，下调 59,696,113.10 元。研究团队此前发布的筛选结果、研报脚注和内部台账，都引用过旧值。研究主管面对的问题不是「数字变了」，而是<strong>哪一条已经交付的判断需要重看，哪一条只需换掉引用的版本，哪一条根本不在这次更正范围内</strong>。</p>
+<p>把三个问题混在一起处理，会得到两种失败。按整份年报召回，清单里会混进 2023 年比较列——它在原版和修订版中都等于 1,297,124,405.47 元，一分未动。只看结论是否翻转，又会漏掉「仍达标但引用已失效」的判断，那一条在合规追溯上是必须留痕的。</p>
+<p>TemisGuard 把一条历史判断拆成两个可计算对象：<strong>证据坐标</strong>与<strong>原规则</strong>。坐标锁定这一条判断当年读的是哪一页、哪一行、哪一个年度列；原规则锁定当年的门槛与判定。更正事件到达后，引擎用旧金额复算一次原判，确认历史记录自洽，再把修订金额代入同一门槛。达标状态变了，标为结论翻转；结果不变但原件已换版，标为依据更新；坐标对不上或缺少必要凭据，进入人工核对。清单只登记，不改原判、不发审批、不生成支付指令。</p>
+<p>验收用的三份披露文件全部公开：<a href="https://static.cninfo.com.cn/finalpage/2025-04-26/1223329277.PDF#page=128">原年报第 128 页</a>、<a href="https://static.cninfo.com.cn/finalpage/2026-04-30/1225266738.PDF#page=128">修订年报第 128 页</a>、<a href="https://static.cninfo.com.cn/finalpage/2026-04-30/1225266670.PDF#page=2">更正公告第 2 页</a>。评委可以用计算器核对第一步，再用仓库内脚本复算全部案例。</p>
+<h2>一次更正事件如何变成一张复核清单</h2>
+<p>案例使用三条模拟筛选规则，全部引用同一份 2024 年年报。</p>
+<table>
+<thead>
+<tr>
+<th>历史判断</th>
+<th style="text-align: right;">门槛</th>
+<th style="text-align: right;">原值</th>
+<th>复算结果</th>
+<th>清单处置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2024 年营业收入至少 10.5 亿元</td>
+<td style="text-align: right;">105,000,000,000 分</td>
+<td style="text-align: right;">1,063,107,423.37 元，达标</td>
+<td>1,003,411,310.27 元，未达标</td>
+<td><code>OUTCOME_CHANGED</code></td>
+</tr>
+<tr>
+<td>2024 年营业收入至少 10 亿元</td>
+<td style="text-align: right;">100,000,000,000 分</td>
+<td style="text-align: right;">1,063,107,423.37 元，达标</td>
+<td>1,003,411,310.27 元，仍达标</td>
+<td><code>SUPPORT_CHANGED</code></td>
+</tr>
+<tr>
+<td>2023 年营业收入至少 10.5 亿元</td>
+<td style="text-align: right;">105,000,000,000 分</td>
+<td style="text-align: right;">1,297,124,405.47 元，达标</td>
+<td>比较列两版相同</td>
+<td>不进入清单</td>
+</tr>
+</tbody>
+</table>
+<p>三条规则共用同一份文件指纹，却分属两个会计期间。文件级召回把三条全部带入，复核员要手工排除一条；只召回结论翻转得到一条，漏掉第二条；按坐标与条件复算得到恰好两条，并各自带上正确的处置标签。</p>
+<p>清单记录长这样：<code>decision_id</code> 标识原判，<code>impact_kind</code> 给出三分类之一，<code>new_amount_minor</code> 给出反事实金额，<code>minimal_missing</code> 列出缺什么凭据，<code>owner_ref</code> 给出登记的责任人，<code>review_id</code> 是按事件与判决定算的稳定编号。整次输出的 <code>action</code> 恒为 <code>HUMAN_REVIEW_ONLY</code>——引擎不下发任何执行动作。</p>
+<h2>证据坐标：七维定位一个单元格</h2>
+<p>金额相同的两行，业务含义可能完全不同。同一张合并利润表里，「营业总收入」与「其中：营业收入」的 2024 年本期金额都是 1,003,411,310.27 元。只靠数值搜索，无法判断一条历史判断引用的究竟是哪一行。</p>
+<p>引擎用七个字段组成坐标：发行人、报告年度、合并口径、报表、科目、期间、币种。本例的坐标是 <code>688439 / 2024 / GROUP / INCOME_STATEMENT / OPERATING_REVENUE / 2024 / CNY</code>。对照规则把期间换成 2023，坐标立刻不再相等——这正是第三条规则被排除、而前两条被命中的原因。</p>
+<p>文件摘要承担版本识别。原年报与修订年报的 SHA-256 不同，物理页 128 相同；引擎先验摘要再取正文，摘要不符直接拒绝。页码与摘要一起写入复核记录，复核员点击即可回到原页。</p>
+<h2>复算引擎：固定原规则，替换证据</h2>
+<p><code>impact_rules.py</code> 196 行，纯函数，不触网、不落盘、不读环境变量。入口 <code>reduce_event(event)</code> 接收一个冻结事件，输出复核清单。</p>
+<p>判定顺序固定为四步。第一步校验字段集：事件、来源、历史、规则各自的键集合必须精确相等，多一个字段整批拒绝，避免调用方塞入未声明的授权参数。第二步校验摘要：<code>source_digest</code> 与 <code>history_digest</code> 必须等于对应子对象的 canonical JSON 摘要，历史被改动一处即失败。第三步用旧金额复算原判，<code>prior.passed</code> 必须等于 <code>amount &gt;= threshold</code>，否则说明历史记录本身不自洽，停止处理。第四步把修订金额代入同一门槛，得出新结论。</p>
+<p>三分类的判据写死在代码里：</p>
+<ul>
+<li>达标状态改变 → <code>OUTCOME_CHANGED</code>，附反事实金额；</li>
+<li>达标状态不变但证据摘要改变 → <code>SUPPORT_CHANGED</code>，附反事实金额；</li>
+<li>坐标不匹配 → 该判断不进入清单，原记录保留；</li>
+<li>证据被明确撤回 → <code>REVIEW_REQUIRED</code>，金额为 <code>null</code>，<code>minimal_missing</code> 给出缺项。</li>
+</ul>
+<p>第四种情形是这套引擎最重要的工程取舍。撤回一份原件时，<strong>不能把缺失解释为零</strong>。研究场景缺 <code>VALID_CELL_ATTESTATION</code>，结算场景缺 <code>FULL_PERIOD_LEDGER</code>，引擎一律返回 <code>REVIEW_REQUIRED</code> 并把金额置空。把未知当成零，会让一条本该人工核对的判断被自动放行，这是审计上最昂贵的错误。</p>
+<p>金额一律用整数分。解析层把浮点数判为非法输入，<code>parse_float</code> 与 <code>parse_constant</code> 直接抛错。<code>canonical()</code> 固定 <code>sort_keys</code>、无空白分隔、<code>allow_nan=False</code>，同一对象在任何机器上得到同一字节序列，据此算出的 <code>review_id</code> 才能跨进程稳定。</p>
+<p>结算域另有一套规则。<code>DRAFT_LTE_CAP</code> 判定草稿额是否不超过上限，上限等于审定额减留置额再减截止日累计实付。旧册与新册逐笔去重后比对；仅仅改变行序或重复同一笔不算变更，换号、拆单、同额对冲才算组成变化。两笔合计不变但编号拆成三笔，标 <code>SUPPORT_CHANGED</code>；拆单后总额相同而笔数不同，同样进入清单。</p>
+<h2>系统结构</h2>
+<table>
+<thead>
+<tr>
+<th>部件</th>
+<th>职责</th>
+<th>可复查产物</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>复算引擎 <code>impact_rules</code></td>
+<td>坐标匹配、规则复算、三分类</td>
+<td>复核清单：<code>decision_id</code>、<code>impact_kind</code>、反事实金额、缺项、责任人、稳定编号</td>
+</tr>
+<tr>
+<td>持久化适配器 <code>adapter</code></td>
+<td>幂等落盘，冲突即停</td>
+<td><code>event_archive</code>、<code>decision_history</code>、<code>review_queue</code> 三表快照</td>
+</tr>
+<tr>
+<td>只读查阅页</td>
+<td>展示原表摘录、坐标与复核清单</td>
+<td>页面节点、退出状态、响应码</td>
+</tr>
+<tr>
+<td>会话层</td>
+<td>退出查阅后拒绝一切旧读取</td>
+<td>404 响应、空响应体、失效 Cookie</td>
+</tr>
+<tr>
+<td>平台编排</td>
+<td>AgentArts 串联提交、查表、修订、再提交</td>
+<td>平台调用树与节点耗时</td>
+</tr>
+<tr>
+<td>审计入口</td>
+<td>离线复验签名账本与事件链</td>
+<td><code>PASS</code> 或定位到具体事件的失败</td>
+</tr>
+</tbody>
+</table>
+<p>数据流是单向的：原件进入坐标，坐标进入规则，规则产出清单，清单进入人工。引擎不回头修改历史判断，<code>decision_history</code> 表保存每一判的原始对象与顺序，触发器禁止 <code>UPDATE</code> 与 <code>DELETE</code>。</p>
+<h2>AgentArts 平台编排与调用链证据</h2>
+<p>平台侧使用华为云 AgentArts 贵州一的四节点任务型工作流，发布版本 <code>v2.2-workbench-auth-20261130</code>，运行时 <code>temisguard-ict-v22</code> 当时指向 Latest v3。三个 HTTP 节点调用 TemisGuard 服务，一个 LLM 节点调用 <code>DeepSeek-V4.1-Flash-1017</code>。</p>
+<table>
+<thead>
+<tr>
+<th>顺序</th>
+<th>业务节点</th>
+<th>类型</th>
+<th>处理内容</th>
+<th style="text-align: right;">控制台耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>原稿门控留档</td>
+<td>HTTP</td>
+<td>提交待核稿件，记录门控决定与零回执</td>
+<td style="text-align: right;">28 ms</td>
+</tr>
+<tr>
+<td>2</td>
+<td>原表检索核验</td>
+<td>HTTP</td>
+<td>定位年报第 63 页营业收入行与当期列</td>
+<td style="text-align: right;">4 ms</td>
+</tr>
+<tr>
+<td>3</td>
+<td>DeepSeek 修订</td>
+<td>LLM</td>
+<td>按原表修正引用年度与引用原值</td>
+<td style="text-align: right;">6,920 ms</td>
+</tr>
+<tr>
+<td>4</td>
+<td>修订提交待审</td>
+<td>HTTP</td>
+<td>沿用同一动作编号提交修订版，进入待审</td>
+<td style="text-align: right;">21 ms</td>
+</tr>
+</tbody>
+</table>
+<p>整次平台机器运行 6,988 ms，上报 5,939 个 prompt token 与 32 个 completion token。留存的发布响应含工作流起止事件，逐节点耗时与追踪编号在 AgentArts 控制台留存，随包提供调用树截图与 ATIF-v1.8 格式的核验摘要，两者时间戳与耗时逐项对齐。</p>
+<p>AgentArts 在这里承担的是编排职责：把「提交、查表、修订、再提交」四个业务动作串成一次可回放的平台执行。真正的判定权留在服务端——第 1、2、4 个节点都指向同一个核查服务，平台无法绕过它直接产生回执。工作台的独立账号审批在工作流结束之后进行，模拟收件箱在那之后才生成唯一回执。</p>
+<p><img alt="AgentArts 历史调用树。控制台显示约 6.99 秒，第 3 个业务节点为模型节点，控制台按模型名显示" src="05_AgentArts_历史调用链.jpg"></p>
+<p>配套的控制台调用链核验摘要记录了六个步骤的时间戳与 span 摘要，<code>trace_id_sha256</code> 为 <code>33ef4e1a…</code>，整次运行 6,988 ms。</p>
+<h3>演示视频索引</h3>
+<p>成片 4 分 30 秒，实录平台编排、审批与审计三段链路。</p>
+<table>
+<thead>
+<tr>
+<th>片内时间</th>
+<th>内容</th>
+<th>对应本设计书章节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>00:22–00:54</td>
+<td>拆解原表两个年度列，说明同页同额如何混淆</td>
+<td>证据坐标</td>
+</tr>
+<tr>
+<td>00:54–02:17</td>
+<td>本地工作台实录：拦截、修订、独立账号批准、唯一回执</td>
+<td>数据契约与判定边界</td>
+</tr>
+<tr>
+<td>02:17–03:00</td>
+<td>回看 AgentArts 四节点调用树与逐节点耗时</td>
+<td>AgentArts 平台编排与调用链证据</td>
+</tr>
+<tr>
+<td>03:00–03:32</td>
+<td>自批拒绝、越权收件人拒发、旧版本审批拒绝</td>
+<td>会话边界</td>
+</tr>
+<tr>
+<td>03:32–04:10</td>
+<td>离线复验本地与历史案例的签名账本</td>
+<td>审计、幂等与故障恢复</td>
+</tr>
+</tbody>
+</table>
+<p>视频内的案例与设计书的复算案例是两条线：视频展示编排、审批与审计链路，设计书展示更正事件触发的复算。两者共用同一核查服务、同一事件账本与同一套退出语义。评委按章节走查时，视频提供运行实录，设计书提供可复算的数值与代码位置。</p>
+<h2>会话边界：退出之后不再返回旧值</h2>
+<p>查阅页的核心承诺是：退出即结束。用户点击退出时，一笔请求可能已经在路上。若服务照常返回旧金额，页面上的清空动作只是视觉清理，旧值仍会落进浏览器缓存或截图。</p>
+<p>浏览器侧有两条通路。退出按钮触发当前页清空，同时通过同源标签页通道通知其他页面；旧请求所属的读取轮次随之失效，已保存的摘录从页面节点移除。服务端在提交响应前再次检查会话，退出后生成的旧结果不再发送。</p>
+<p>这条路径由竞态测试固定下来，不靠人工点击验证。测试用冻结的 HTTP 处理层加延迟业务替身：先保持一笔读请求未完成，再点击退出，然后发起新的读请求，最后释放旧请求。两次读取均返回 404，旧响应体为空字节，Cookie 已清除，一次性入口再次访问仍返回 404。</p>
+<p>测试跑在本机 Chromium 上，两个标签页模拟两台设备。断言检查三件事：跨标签清空是否同步、退出后新请求是否被拒、迟到响应是否被丢弃。</p>
+<h2>数据契约与判定边界</h2>
+<p>一条历史判断由六项组成：原金额、门槛、日期、作者、规则类型、证据坐标。引擎对每一项都有明确校验。</p>
+<table>
+<thead>
+<tr>
+<th>契约项</th>
+<th>校验方式</th>
+<th>违反后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>字段集</td>
+<td>键集合精确相等</td>
+<td>整批拒绝，提示字段名</td>
+</tr>
+<tr>
+<td>金额</td>
+<td>整数分，安全整数范围</td>
+<td>浮点、布尔、超范围一律拒绝</td>
+</tr>
+<tr>
+<td>摘要</td>
+<td>canonical JSON 的 SHA-256</td>
+<td>摘要不符即拒绝，不进入复算</td>
+</tr>
+<tr>
+<td>坐标</td>
+<td>七维逐项相等</td>
+<td>不匹配则不进入清单</td>
+</tr>
+<tr>
+<td>原判自洽</td>
+<td><code>passed == (amount &gt;= threshold)</code></td>
+<td>不自洽即停止，交人工核对</td>
+</tr>
+<tr>
+<td>责任人</td>
+<td>严格取 <code>assignment</code> 表</td>
+<td>未登记为 <code>unassigned</code>，不用作者兜底</td>
+</tr>
+</tbody>
+</table>
+<p>最后一条来自一次真实踩坑：早期实现用 <code>author_ref</code> 兜底责任人，导致复核清单把任务派给了当初写结论的人。现在作者与责任人分开，未登记的判断显示「待登记」，不计入已通知数量。</p>
+<h2>审计、幂等与故障恢复</h2>
+<p><code>adapter.py</code> 134 行，管理三个表与六条触发器。写入使用 <code>BEGIN IMMEDIATE</code>，事务提交后才向调用方返回结果；<code>event_archive</code> 保存来源、分派快照与完整输入指纹，<code>decision_history</code> 保留每一判的原始对象与序号，<code>review_queue</code> 是真实的本地复核实体表。</p>
+<p>幂等由三层保证。同一 <code>event_id</code> 与 <code>revision</code> 重复投递时，适配器先重算一遍输入摘要，与存档比对；再逐行比对历史记录；最后按序号比对复核清单。三者全等才返回原结果，任一不等即报版本冲突并停止。四个线程同时投递同一事件，最终队列里只有一条记录。</p>
+<p>不可变性写在数据库层：<code>UPDATE</code> 与 <code>DELETE</code> 触发器直接 <code>RAISE(ABORT)</code>，绕过应用层也改不动历史。测试里强制删除 <code>decision_history</code> 会抛 <code>IntegrityError</code>。</p>
+<p>故障注入验证回滚边界：在提交前抛出异常，三个表中该事件的行数均为零，没有半成品残留。数据库文件必须以 <code>0600</code> 权限创建，目录不得对其他用户可写，符号链接一律拒绝——这条检查让「本地 SQLite」不至于被当成可防管理员篡改的账本。</p>
+<h2>可复现验证</h2>
+<p>三条入口，难度递增。</p>
+<p><strong>公开披露复算。</strong> <code>python -B scripts/ict32_case.py</code> 读取四份 PDF，逐份校验 SHA-256，用 PyMuPDF 抽取第 128 页与第 2 页正文，核对三份文件的金额关系：原值加调整额等于修订值，比较列两版一致。脚本随后构造事件、调用引擎、输出 <code>event.json</code> 与 <code>review.json</code>。重复运行，<code>review_id</code> 不变。</p>
+<p><strong>引擎契约。</strong> <code>python -m pytest tests/test_ict32_recompute.py</code> 运行 22 条断言，覆盖坐标精确命中、结论翻转与依据更新的区分、同内容换版、同锚同内容、变序与重复、拆单与对冲、撤证不推定反事实、字段集严格、摘要篡改、重复 JSON 键、九类越界输入拒绝。其中 1 条持久化断言依赖 POSIX 语义，在非 POSIX 平台标记跳过。</p>
+<p><strong>会话竞态。</strong> <code>python -B scripts/ict32_session_test.py</code> 运行浏览器双页测试，两段断言分别覆盖 SQL 重放与移动端复核渲染、跨标签退出与迟到响应抑制。</p>
+<p><strong>双源隔离。</strong> <code>openJiuwen 0.1.20.post1</code> 内存工作流核验三行数据：贵州茅台 2023 年报第 63 页一行，振华风光 2024 年报第 128 页两行。受限角色无法读取后两行；撤销振华风光的查阅授权后，两条旧引用同时失效，贵州茅台仍可查阅。这条验证说明「撤权」生效在引用层，而不是仅仅在登录层。</p>
+<p><strong>冻结基线。</strong> 交接基线的 1,970 个文件按 git tree 逐 blob 比对，44 个模块文件的 SHA-256 清单核验，三份私有投影与四份披露文件逐一校验。任何一处不一致，脚本在定位到具体文件后终止。</p>
+<h2>竞品对照：三种召回策略的实测差异</h2>
+<p>同一份更正公告、同一批三条历史判断，三种策略得到三种结果。</p>
+<table>
+<thead>
+<tr>
+<th>策略</th>
+<th style="text-align: right;">命中</th>
+<th>复核员额外工作</th>
+<th>失效方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>按文件召回</td>
+<td style="text-align: right;">3 条</td>
+<td>手工排除 2023 比较列一条</td>
+<td>清单污染，长期使用会训练复核员跳过清单</td>
+</tr>
+<tr>
+<td>只看结论变化</td>
+<td style="text-align: right;">1 条</td>
+<td>无</td>
+<td>漏掉依据更新项，合规追溯断链</td>
+</tr>
+<tr>
+<td>按坐标与条件复算</td>
+<td style="text-align: right;">2 条</td>
+<td>无</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>数据终端类工具擅长取数与版本导出，通常会保留原版与修订版两个数值，但不会把数值关联到引用它的历史判断。审批与底稿系统擅长审批留痕，能回答「谁批了哪个版本」，但回答不了「这份更正影响哪些已交付结论」。调用追踪类工具擅长记录一次运行的调用过程，对跨月度的原件换版无感知。</p>
+<p>TemisGuard 的位置在取数与审批之间：把坐标与规则留下，让下一次文件更正可以触发一次范围明确的复算。选型时建议让候选方案交付可逐项复算的结果表，再比较接入成本与复核用时——能算出「哪两条」的方案，才谈得上减少复核往返。</p>
+<h2>一次更正事件的复核工作量</h2>
+<p>把三种策略放到同一个更正事件上，复核员要处理的东西可以逐项算出来。</p>
+<table>
+<thead>
+<tr>
+<th>策略</th>
+<th style="text-align: right;">进入清单</th>
+<th style="text-align: right;">需要处理的记录</th>
+<th style="text-align: right;">需要手工排除</th>
+<th style="text-align: right;">漏掉的应复核项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>按文件召回</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>只看结论变化</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td>坐标与条件复算</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<p>前两种策略的工作量错误方向相反：一种多干一条，一种漏干一条。多干的那条看上去只是浪费，长期使用会让复核员形成「清单里有噪音」的预期，最终整体跳过；漏干的那条在合规追溯上无法补救——原件已经换版，事后无法证明当时引用的是旧值。</p>
+<p>每条清单记录自带六项：原判编号、门槛、原值、修订值、责任人、缺项说明。复核员拿到记录就能判断，不需要回到取数系统二次检索。这一条决定了接入成本：复核动作发生在清单里，不发生在三个系统之间。</p>
+<p>引擎零外部依赖，196 行标准库纯函数，判定结果只由输入决定。可以嵌进批处理、可以放进消息队列消费端、可以在评审现场用一条命令复算。适配器的接入面是三个表与六条触发器，不改动上游任何数据结构。</p>
+<h2>行业需求与试点路径</h2>
+<p>企业披露更正不是低频事件。一份年报可以同时改变入选资格、引用金额和后续复核任务，而研究团队的筛选规则往往分散在不同人的台账里。</p>
+<p>三类首轮试点对象，按可验收性排序。券商研究所与资管合规部：研报发布前抽查，研究员提交历史条件，合规负责人抽取一条判断复算，验收物是可回查原页的复核清单与遗漏记录。上市公司信息披露团队：定期报告修订时核对摘要沿用的金额，重点检查合并与母公司口径、当期与比较期。会计师事务所项目组：从旧判断倒查取数依据，确认谁复核、还缺什么，交付物需能关联底稿编号。</p>
+<p>试点从一份公告、两版财报、一批历史门槛开始。三方共同核对的第一件事，不是系统跑得多快，而是清单上的每一条都能被独立复算。</p>
+<h2>扩展与接入评估</h2>
+<p>新增一家公司，覆盖八个科目、两个年度列，需要独立核对 16 个单元格。接入顺序固定：先锁定原件与表格物理位置，再适配科目别名、年度列、合并口径与单位，最后回归错列、缺证、单位换算与跨公司串用四类边界。</p>
+<p>首个试点只做只读查表，分别记录坐标映射、双人核对与回归三部分的人时；第二家公司接入时用同一套流程复测，得到可比的边际成本。</p>
+<p>引擎的输出是清单，不是决定。批准、签收、投递由原业务系统完成。这条边界让 TemisGuard 可以嵌进现有分工：数据团队维护原件，研究团队维护规则，审批系统维护签收与批准，三方各自保留自己的责任记录。</p>
+<h2>附录：证据索引</h2>
+<table>
+<thead>
+<tr>
+<th>材料</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原年报第 128 页</td>
+<td>合并利润表「其中：营业收入」2024 年本期 1,063,107,423.37 元</td>
+</tr>
+<tr>
+<td>修订年报第 128 页</td>
+<td>同一单元格 1,003,411,310.27 元，2023 比较列 1,297,124,405.47 元不变</td>
+</tr>
+<tr>
+<td>更正公告第 2 页</td>
+<td>调整前、调整金额 −59,696,113.10 元、调整后三列</td>
+</tr>
+<tr>
+<td><code>05_AgentArts_历史调用链.jpg</code></td>
+<td>AgentArts 控制台四节点调用树，总耗时约 6.99 秒</td>
+</tr>
+<tr>
+<td><code>04_AgentArts_原生调用链核验摘要.json</code></td>
+<td>ATIF-v1.8 摘要，六步时间戳、span 摘要、6,988 ms</td>
+</tr>
+<tr>
+<td><code>platform-events-20261203.png</code></td>
+<td>工作台历史运行观测区，显示起止事件</td>
+</tr>
+<tr>
+<td><code>06_使用文档与知识库构建说明.md</code></td>
+<td>本地启动、端到端操作、离线验签、语料构建</td>
+</tr>
+</tbody>
+</table>
+<p>四份披露文件的 SHA-256 与物理页写在 <code>fixtures/ict32/frozen/FROZEN-INPUTS.json</code>。仓库地址见材料目录。</p>
+</main>
+</body>
+</html>
