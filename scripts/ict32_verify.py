@@ -77,7 +77,7 @@ def prepare_review(d):
     from ict32_case import build
     sys.path.insert(0, str(d / "D32-002-v2-local"))
     import impact_rules as rules
-    event = build(rules, manifest=d / "v2/FROZEN-INPUTS.json", reports=d.parent / "reports")
+    event = build(rules, manifest=d / "v2/FROZEN-INPUTS.json", reports=d.parent / "public")
     queue = d.parent / "review.sqlite"
     cmd = [sys.executable, "-B", d / "D32-002-v2-local/adapter.py", queue]
     raw = rules.canonical(event).encode()
