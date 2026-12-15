@@ -96,6 +96,7 @@ def integrate(d, review=None):
     """Apply the session extension only to a fresh verified working copy."""
     scripts = Path(__file__).resolve().parent
     shutil.copyfile(scripts / "ict32_session.py", d / "ict32_session.py")
+    shutil.copyfile(scripts / "ict32_joint.py", d / "ict32_joint.py")
     def replace(path, marker, updated):
         raw = path.read_bytes()
         check(raw.count(marker.encode()) == 1, marker)
@@ -128,16 +129,21 @@ def integrate(d, review=None):
     replace(ui / "app.js", marker,
             (scripts / "ict32_logout.js").read_text(encoding="utf8") + "\n" + marker)
     return {str(p.relative_to(d)): digest(p) for p in
-            [d / "lease_office.py", d / "ict32_session.py", ui / "app.js", ui / "evidence.html"]}
+            [d / "lease_office.py", d / "ict32_session.py", d / "ict32_joint.py",
+             ui / "app.js", ui / "evidence.html"]}
 
 
-def run(work, receipt):
+def run(work, receipt, demo=False):
     d = work / "OJ32"
     base = work / "d379"
     ui = d / "FE/ui-p1"
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TEMIS_OTEL_ENABLED="false",
                OTEL_SDK_DISABLED="true", PYTHONPATH=os.pathsep.join(map(str, [
                    d, d / "v2", base / "src", d / "pin/W/_core", d / "pin/R", d / "pin/I"])))
+    if demo:
+        subprocess.run([sys.executable, "-B", d / "ict32_joint.py", "--demo"],
+                       cwd=d, env=env, check=True)
+        return
     args = ["--baseline", base, "--public-a", work / "reports/fy2023.pdf"]
     gates = [(d / "D32-002-v2-local/test_own.py", []), (d / "check_floor.py", []),
              (d / "check_durable.py", args)]
@@ -147,9 +153,12 @@ def run(work, receipt):
         gates.append((d / "FE/qa-p1/check_ui_lease_r3.py", [
             "--pins", work, "--backend", d, "--ui", ui, "--chrome", env["OP_CHROME"],
             "--trial", trial, "--out", work / (trial + ".json")]))
+    gates.append((d / "ict32_joint.py", []))
     receipt["gates"] = {}
     for i, (script, options) in enumerate(gates):
         key = f"{i+1}-{script.stem}"
+        if "--trial" in options:
+            key += "-" + options[options.index("--trial") + 1]
         print(key, flush=True)
         with (work / (key + ".log")).open("xb") as log:
             result = subprocess.run([sys.executable, "-B", script, *options], env=env,
@@ -161,7 +170,9 @@ def run(work, receipt):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--run", action="store_true", help="run all nine Linux acceptance gates")
+    mode.add_argument("--demo", action="store_true", help="open an interactive Linux Chromium session")
     opts = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
     local = repo / "outputs/ict32-local"
@@ -170,11 +181,14 @@ def main():
     baseline = repo / "outputs/MIKU-20261215/05_rebuild/d379"
     info = verify(repo, source, reports, baseline)
     print(json.dumps(info), flush=True)
-    if opts.run:
+    if opts.run or opts.demo:
         check(sys.platform == "linux" and __debug__ and os.geteuid() != 0, "non-root Linux")
         check(shutil.which("pdftotext"), "pdftotext")
         for var in ["OP_CHROME", "OP_PLAYWRIGHT_SITE"]:
-            check(os.environ.get(var) and Path(os.environ[var]).is_absolute(), var)
+            check(os.environ.get(var) and Path(os.environ[var]).is_absolute()
+                  and Path(os.environ[var]).exists(), var)
+        check(os.access(os.environ["OP_CHROME"], os.X_OK), "Chrome executable")
+        check((Path(os.environ["OP_PLAYWRIGHT_SITE"]) / "playwright").is_dir(), "Playwright")
         os.umask(0o077)
         work = Path(tempfile.mkdtemp(prefix="ict32-", dir=Path.home()))
         print(work, flush=True)
@@ -182,7 +196,7 @@ def main():
             shutil.copytree(src, work / name, copy_function=shutil.copyfile)
         verify(repo, work / "OJ32", work / "reports", work / "d379")
         info["integrated"] = integrate(work / "OJ32", prepare_review(work / "OJ32"))
-        run(work, info)
+        run(work, info, opts.demo)
 
 
 if __name__ == "__main__":
