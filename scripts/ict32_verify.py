@@ -1,0 +1,119 @@
+"""Verify the ICT handoff locally; --run creates an isolated Linux acceptance run."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+
+def check(condition, subject):
+    if not condition:
+        raise ValueError(f"input mismatch: {subject}")
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify(repo, source, reports, baseline):
+    manifest = json.loads((source / "v2/FROZEN-INPUTS.json").read_bytes())
+    counts = {}
+    for folder, size in [(".", 17), ("FE", 11), ("v2", 11), ("D32-002-v2-local", 5)]:
+        root = source / folder
+        files = (root / "CHECKSUMS.sha256").read_text(encoding="utf8").splitlines()
+        check(len(files) == size, folder)
+        for line in files:
+            expected, name = line.split(maxsplit=1)
+            check(digest(root / name) == expected, name)
+        counts[folder] = size
+    docs = manifest["public_documents"]
+    check(len(docs) == 4, "reports")
+    for doc in docs:
+        name = doc["filename"]
+        check(digest(reports / name) == doc["sha256"], name)
+        if name != "fy2023.pdf":
+            check(digest(source / "pin/I/public" / name) == doc["sha256"], name)
+    for key, dep in zip("WRI", manifest["dependencies"], strict=True):
+        root = source / "pin" / key
+        archive, = root.glob("*.zip")
+        check(digest(archive) == dep["sha256"], key)
+        with zipfile.ZipFile(archive) as z:
+            for name in dep["required_projection"]:
+                member, = [p for p in z.namelist() if p == name or p.endswith("/" + name)]
+                check(z.read(member) == (root / name).read_bytes(), name)
+    tree = manifest["d379"]["tree"]
+    entries = subprocess.check_output(["git", "ls-tree", "-rz", tree], cwd=repo)
+    expected_files = set()
+    for entry in entries.rstrip(b"\0").split(b"\0"):
+        meta, raw = entry.split(b"\t", 1)
+        name = raw.decode()
+        data = (baseline / name).read_bytes()
+        blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        check(blob == meta.decode().split()[-1], name)
+        expected_files.add(name)
+    actual = {p.relative_to(baseline).as_posix() for p in baseline.rglob("*") if p.is_file()}
+    check(actual == expected_files, sorted(actual ^ expected_files)[:5])
+    return dict(manifests=counts, documents=len(docs), dependencies=3,
+                baseline_files=len(actual), tree=tree)
+
+
+def run(work, receipt):
+    d = work / "OJ32"
+    base = work / "d379"
+    ui = d / "FE/ui-p1"
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TEMIS_OTEL_ENABLED="false",
+               OTEL_SDK_DISABLED="true", PYTHONPATH=os.pathsep.join(map(str, [
+                   d, d / "v2", base / "src", d / "pin/W/_core", d / "pin/R", d / "pin/I"])))
+    args = ["--baseline", base, "--public-a", work / "reports/fy2023.pdf"]
+    gates = [(d / "D32-002-v2-local/test_own.py", []), (d / "check_floor.py", []),
+             (d / "check_durable.py", args)]
+    for test in ["check_lease_real.py", "check_lease_adversarial.py"]:
+        gates.append((d / test, args + ["--ui", ui]))
+    for trial in ["live", "isolation", "cross120"]:
+        gates.append((d / "FE/qa-p1/check_ui_lease_r3.py", [
+            "--pins", work, "--backend", d, "--ui", ui, "--chrome", env["OP_CHROME"],
+            "--trial", trial, "--out", work / (trial + ".json")]))
+    receipt["gates"] = {}
+    for i, (script, options) in enumerate(gates):
+        key = f"{i+1}-{script.stem}"
+        print(key, flush=True)
+        with (work / (key + ".log")).open("xb") as log:
+            result = subprocess.run([sys.executable, "-B", script, *options], env=env,
+                                    cwd=script.parent, stdout=log, stderr=subprocess.STDOUT)
+        receipt["gates"][key] = result.returncode
+        (work / "local.json").write_text(json.dumps(receipt, indent=2), encoding="utf8")
+        result.check_returncode()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", action="store_true")
+    opts = parser.parse_args()
+    repo = Path(__file__).resolve().parents[1]
+    local = repo / "outputs/ict32-local"
+    source = local / "OJ32"
+    reports = local / "public"
+    baseline = repo / "outputs/MIKU-20261215/05_rebuild/d379"
+    info = verify(repo, source, reports, baseline)
+    print(json.dumps(info), flush=True)
+    if opts.run:
+        check(sys.platform == "linux" and __debug__ and os.geteuid() != 0, "non-root Linux")
+        check(shutil.which("pdftotext"), "pdftotext")
+        for var in ["OP_CHROME", "OP_PLAYWRIGHT_SITE"]:
+            check(os.environ.get(var) and Path(os.environ[var]).is_absolute(), var)
+        os.umask(0o077)
+        work = Path(tempfile.mkdtemp(prefix="ict32-", dir=Path.home()))
+        print(work, flush=True)
+        for src, name in [(source, "OJ32"), (reports, "reports"), (baseline, "d379")]:
+            shutil.copytree(src, work / name, copy_function=shutil.copyfile)
+        verify(repo, work / "OJ32", work / "reports", work / "d379")
+        run(work, info)
+
+
+if __name__ == "__main__":
+    main()
