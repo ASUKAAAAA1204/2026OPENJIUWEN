@@ -5,7 +5,9 @@ import pluginVue from 'eslint-plugin-vue'
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'docs/**'],
+    // public/ 是 Vite 原样拷贝的静态资产：ict32/app.js 与交付包原件逐字节一致，
+    // 其中 282 行用 /[\u0000-\u001F]/ 拒绝控制字符，no-control-regex 在此为误报。
+    ignores: ['dist/**', 'node_modules/**', 'docs/**', 'public/**'],
   },
   {
     files: ['**/*.{js,mjs,ts,vue}'],
