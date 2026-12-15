@@ -2,9 +2,9 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 
-export async function inspectState(page: Page, name: string, selector: string, round = 66) {
+export async function inspectState(page: Page, name: string, selector: string, round: number | string = 66) {
   const originalViewport = page.viewportSize()
-  const directory = `../docs/reviews/ui/quality-round-${round}`
+  const directory = `../docs/reviews/ui/${typeof round === 'number' ? `quality-round-${round}` : round}`
   await mkdir(directory, { recursive: true })
   const results = []
   for (const width of [1440, 1024, 390, 320]) {

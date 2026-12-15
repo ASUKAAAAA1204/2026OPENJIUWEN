@@ -38,11 +38,11 @@ test('持续接收事件和明确失败终态四档可读，失败后不自动�
   await page.goto('/#run=RUN-LIVE-STATES&framework=openJiuwen')
   const panel = page.locator('.run-execution-panel')
   await panel.getByRole('button', { name: '启动 Agent 运行', exact: true }).click()
-  await expect(panel.locator('.outline-label')).toHaveText('运行中')
+  await expect(panel.locator('.execution-status')).toHaveText('运行中')
   await expect(panel).toContainText('正在接收运行事件')
   await inspectState(page, 'execution-streaming', '.run-execution-panel', 73)
   await page.evaluate(() => (window as unknown as { finishSyntheticExecution: () => void }).finishSyntheticExecution())
-  await expect(panel.locator('.outline-label')).toHaveText('本轮失败')
+  await expect(panel.locator('.execution-status')).toHaveText('本轮失败')
   await expect(panel).toContainText('合成工具服务确认失败')
   await expect(panel.getByRole('button', { name: /启动 Agent|重新连接/ })).toHaveCount(0)
   await inspectState(page, 'execution-known-failure', '.run-execution-panel', 73)
@@ -69,9 +69,9 @@ test('刷新后恢复服务端在途请求，先查状态再连接且不创建�
   await page.goto(`/#run=${runId}&framework=openJiuwen`)
   const panel = page.getByRole('region', { name: 'Agent 运行控制' })
   await panel.getByRole('button', { name: '启动 Agent 运行', exact: true }).click()
-  await expect(panel.locator('.outline-label')).toHaveText('结果待核对')
+  await expect(panel.locator('.execution-status')).toHaveText('结果待核对')
   await page.reload()
-  await expect(panel.locator('.outline-label')).toHaveText('结果待核对')
+  await expect(panel.locator('.execution-status')).toHaveText('结果待核对')
   await expect(panel.getByRole('button', { name: '启动 Agent 运行', exact: true })).toHaveCount(0)
   expect(starts).toBe(1)
   await inspectState(page, 'execution-restored', '.run-execution-panel', 67)
@@ -82,7 +82,7 @@ test('刷新后恢复服务端在途请求，先查状态再连接且不创建�
     await panel.screenshot({ path: `../docs/reviews/ui/quality-round-57/execution-restore-${width}.png`, animations: 'disabled' })
   }
   await panel.getByRole('button', { name: '重新连接同一执行', exact: true }).click()
-  await expect(panel.locator('.outline-label')).toHaveText('本轮完成')
+  await expect(panel.locator('.execution-status')).toHaveText('本轮完成')
   expect(starts).toBe(2)
   expect(stateReads).toBe(2)
   await inspectState(page, 'execution-completed', '.run-execution-panel', 67)
@@ -97,7 +97,7 @@ test('恢复既有执行时连接被拒绝，不把拒绝续读当成原任务�
   await page.goto(`/#run=${runId}&framework=openJiuwen`)
   const panel = page.getByRole('region', { name: 'Agent 运行控制' })
   await panel.getByRole('button', { name: '重新连接同一执行', exact: true }).click()
-  await expect(panel.locator('.outline-label')).toHaveText('结果待核对')
+  await expect(panel.locator('.execution-status')).toHaveText('结果待核对')
   await expect(panel.getByRole('button', { name: '启动 Agent 运行', exact: true })).toHaveCount(0)
 })
 
@@ -115,7 +115,7 @@ test('执行状态失败不显示启动入口，重读已完成状态仍不重�
   await expect(panel.getByRole('button', { name: '启动 Agent 运行', exact: true })).toHaveCount(0)
   available = true
   await panel.getByRole('button', { name: '重新读取执行状态', exact: true }).click()
-  await expect(panel.locator('.outline-label')).toHaveText('本轮完成')
+  await expect(panel.locator('.execution-status')).toHaveText('本轮完成')
   await expect(panel.getByRole('button', { name: /启动 Agent|重新连接/ })).toHaveCount(0)
   expect(starts).toBe(0)
 })
@@ -132,7 +132,7 @@ test('超大运行事件停止展示并保留同请求核对入口', async ({ pa
   const panel = page.getByRole('region', { name: 'Agent 运行控制' })
   await panel.getByRole('button', { name: '启动 Agent 运行', exact: true }).click()
   await expect(panel.getByRole('alert')).toContainText('单帧大小限制')
-  await expect(panel.locator('.outline-label')).toHaveText('结果待核对')
+  await expect(panel.locator('.execution-status')).toHaveText('结果待核对')
   await expect(panel.getByRole('button', { name: '启动 Agent 运行', exact: true })).toHaveCount(0)
   await mkdir('../docs/reviews/ui/quality-round-46', { recursive: true })
   for (const width of [1440, 1024, 390, 320]) {
@@ -165,9 +165,9 @@ test('轮次结束保留工具未知结果告警，空白分片不导致断流',
   await page.goto('/#run=RUN-UNKNOWN&framework=openJiuwen')
   const panel = page.getByRole('region', { name: 'Agent 运行控制' })
   await panel.getByRole('button', { name: '启动 Agent 运行', exact: true }).click()
-  await expect(panel.locator('.outline-label')).toHaveText('结果待核对')
+  await expect(panel.locator('.execution-status')).toHaveText('结果待核对')
   await expect(panel.getByRole('alert')).toContainText('勿直接重复执行')
-  await inspectState(page, 'execution-outcome-review', '.run-execution-panel', 73)
+  await inspectState(page, 'execution-outcome-review', '.run-execution-panel', 'workbench-refinement')
   await expect(panel.locator('.execution-output pre')).toHaveText('已提交受控操作。\n  等待结果核对。')
   await expect(panel.getByRole('button', { name: /启动 Agent|重新连接/ })).toHaveCount(0)
   expect(requests).toBe(1)
@@ -283,7 +283,7 @@ test('启动运行显示脱敏流、完成状态与四档截图', async ({ page 
 
 test('ASK 暂停运行流进入精确审批，批准后同一流继续并释放导航', async ({ page }) => {
   await authenticatedSession(page)
-  await mkdir('../docs/reviews/ui/quality-round-41', { recursive: true })
+  await mkdir('../docs/reviews/ui/workbench-refinement', { recursive: true })
   const approval = {
     approval_id: 'APP-EXEC-1', decision_id: 'DEC-EXEC-1', run_id: 'RUN-ASK', title: '写入受控配置', tool_name: 'file_write', risk: 'high',
     args_digest: '{"path":"workspace/config.yml"}', scope: '仅当前授权工作目录', requested_at: new Date(Date.now() - 60000).toISOString(), expires_at: new Date(Date.now() + 3600000).toISOString(), revision: 'APP-REV-1',
@@ -324,13 +324,14 @@ test('ASK 暂停运行流进入精确审批，批准后同一流继续并释放�
   await expect(page.locator('.approval-card')).toContainText('DEC-EXEC-1')
   await page.getByRole('button', { name: '返回运行执行详情' }).click()
   await expect(page.locator('.run-execution-panel')).toContainText('等待人工审批 APP-EXEC-1')
-  await inspectState(page, 'execution-ask', '.run-execution-panel', 73)
+  await expect(panel.getByRole('status').filter({ hasText: '等待审批' })).toBeVisible()
+  await inspectState(page, 'execution-ask', '.run-execution-panel', 'workbench-refinement')
   await page.getByRole('button', { name: '查看并处理此审批' }).click()
   await expect(page.locator('.approval-workspace')).toContainText('运行 RUN-ASK 正在等待此审批')
   for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.locator('.approval-card').screenshot({ path: `../docs/reviews/ui/quality-round-41/approval-handoff-${width}.png`, animations: 'disabled' })
+    await page.locator('.approval-card').screenshot({ path: `../docs/reviews/ui/workbench-refinement/approval-handoff-${width}.png`, animations: 'disabled' })
   }
   await page.getByLabel('我已核对目标、参数和操作范围').check()
   await page.getByLabel('审批说明').fill('核对目标路径及策略版本后批准')
@@ -340,11 +341,11 @@ test('ASK 暂停运行流进入精确审批，批准后同一流继续并释放�
   await expect(page.locator('.approval-workspace')).not.toContainText('正在等待此审批')
   await expect(page.getByRole('button', { name: '查看关联运行详情' })).toBeVisible()
   await expect(page.locator('.approval-result')).toContainText('工具执行结果需在运行账本中核查')
-  await mkdir('../docs/reviews/ui/quality-round-42', { recursive: true })
+  await mkdir('../docs/reviews/ui/workbench-refinement', { recursive: true })
   for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.locator('.approval-workspace').screenshot({ path: `../docs/reviews/ui/quality-round-42/approval-settled-${width}.png`, animations: 'disabled' })
+    await page.locator('.approval-workspace').screenshot({ path: `../docs/reviews/ui/workbench-refinement/approval-settled-${width}.png`, animations: 'disabled' })
   }
   await page.getByRole('button', { name: '查看关联运行详情' }).click()
   await expect(page.locator('.run-execution-panel')).toContainText('本轮完成')

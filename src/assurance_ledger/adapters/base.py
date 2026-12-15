@@ -29,6 +29,10 @@ class TurnRequest:
     skill_version: str
     policy_version: str | None = None
     whitelist_version: str | None = None
+    # 同一会话先前轮次的历史消息，按 (role, content) 顺序排列；仅作模型输入。
+    history: tuple[tuple[str, str], ...] = ()
+    # Local tool binding, never part of the model prompt or history.
+    previous_markdown_path: str | None = None
     # 中央下发的安全边界；worker 不得自行放宽
     git_allowed_remotes: tuple[str, ...] = ()
     git_allowed_branches: tuple[str, ...] = ()

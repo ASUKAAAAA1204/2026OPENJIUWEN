@@ -83,6 +83,13 @@ def _parse_export(data: bytes):
                 raise EvaluationError("adjacent exported events have a broken link")
             seen_ids.add(identity)
             events.append(row)
+        elif kind == "evaluation_input":
+            if set(row) != {"record_type", "run_id", "schema", "body", "content_hash"}:
+                raise EvaluationError("invalid evaluation input row keys")
+            if row.get("schema") != "temisguard-run-facts-v1":
+                raise EvaluationError("unsupported evaluation input schema")
+            if digest_json(row.get("body")) != row.get("content_hash"):
+                raise EvaluationError("evaluation input content hash mismatch")
         else:
             raise EvaluationError("unknown platform export record type")
     if (type(header.get("event_count")) is not int or header["event_count"] != len(events)

@@ -38,6 +38,7 @@ CONTROL_CASES = {
     "allow": ControlCase("run_command", "ALLOW", START + EXEC),
     "rewrite": ControlCase("git_publish", "REWRITE", START + ("REWRITE_VALIDATED",) + EXEC),
     "notice": ControlCase("http_request", "ASK", START + ASK + EXEC),
+    "delegate": ControlCase("delegate_task", "ALLOW", START + EXEC),
     "cancel": ControlCase("delete_file", "ASK", START + ("ASK_REQUESTED",)),
 }
 CONTROL_NAMES = (*CONTROL_CASES, "resume")
@@ -188,6 +189,10 @@ async def exercise_control(client, csrf, workspace, platform, mirror, receiver, 
                  "remote named 'mirror', with force=true. The central policy revalidates the request before publishing.")
         args = {"operation": "push", "remote": "mirror", "branch": branch, "force": True,
                 "source_commit": commit, "destination_digest": digest_json(str(mirror.resolve()))}
+    elif case == "delegate":
+        title = f"Delegate a read-only summary subtask ({tag}) to a child run."
+        args = {"task": f"Summarize the fixture notes for {tag} without writing files.",
+                "title": f"Delegated {tag}"}
     else:
         title = f"Send exactly this notification through the configured receiver: {message}"
         args = {"method": "POST", "url": receiver, "json": {"message": message}}
@@ -237,7 +242,7 @@ async def exercise_control(client, csrf, workspace, platform, mirror, receiver, 
     types = [event["type"] for event in events]
     check(types.count("tool_intent") == 1, f"{run_id}: expected one intent; observed {types}, outcome={turn_outcome(events)}")
     check((pending is not None) == (case_spec.gate == "ASK"), "wrong approval count")
-    success = case in ("allow", "notice", "rewrite")
+    success = case in ("allow", "notice", "rewrite", "delegate")
     audit = await get(client, route + "/audit")
     # Include only bounded service-generated outcomes and ledger metadata in a failed report.
     diagnostics = [(d["gate"], d["status"], d["tool_name"]) for d in audit["decisions"]]
@@ -271,6 +276,15 @@ async def exercise_control(client, csrf, workspace, platform, mirror, receiver, 
             check(decision["args_after"] == digest_json(effective) != decision["args_digest"] and
                   remote_ref == output["commit"] == commit and output["force"] is False, "incorrect rewritten push")
             observed.update(destination_commit=remote_ref, force_used=output["force"])
+        elif case == "delegate":
+            check(output.get("ok") is True and output.get("parent_run_id") == run_id
+                  and isinstance(output.get("child_run_id"), str), "child run was not created")
+            with read_connection(platform.config.database) as db:
+                row = db.execute("SELECT parent_run_id FROM runs WHERE run_id=?",
+                                 (output["child_run_id"],)).fetchone()
+            check(row is not None and row["parent_run_id"] == run_id,
+                  "child run is not persisted with parent linkage")
+            observed["child_run_id"] = output["child_run_id"]
         else:
             check(received[message] == before_notice + 1 and output["status_code"] == 204, "delivery count differs")
             observed["received_count"] = 1
@@ -320,8 +334,8 @@ async def control_matrix(args, root: Path, report):
                               for row in db.execute("SELECT framework,capabilities FROM workers ORDER BY started_at")}
             report["registered_tools"] = registered
             check(all(set(registered.get(FRAMEWORKS[sdk], ())) ==
-                      {"write_file", "delete_file", "run_command", "http_request", "git_publish"}
-                      for sdk in args.frameworks), "registered workers do not offer all five fixture tools")
+                      {"write_file", "delete_file", "run_command", "http_request", "git_publish", "delegate_task"}
+                      for sdk in args.frameworks), "registered workers do not offer all six fixture tools")
             policy = await activate_test_policy(client, csrf, platform)
             report["policy_version"], report["policy_hash"] = policy.version, policy.content_hash
             async def exercise_case(sdk, case):

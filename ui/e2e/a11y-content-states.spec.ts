@@ -31,18 +31,18 @@ test('六板块服务成功内容、运行查询空集和设置分类四档可�
     await page.goto('about:blank')
     await page.goto(`/?${query}=api#${new URLSearchParams({ section })}`)
     await expect(page.locator(ready).first()).toBeVisible()
-    await inspectState(page, `${query}-service-content`, '.workbench-content', 73)
+    await inspectState(page, `${query}-service-content`, '.workbench-content', 'workbench-refinement')
     if (query === 'runs') {
       emptyRuns = true
       await page.getByRole('button', { name: '查询运行', exact: true }).click()
       await expect(page.locator('.service-run-history .history-card')).toHaveCount(0)
       await expect(page.locator('.service-run-history').getByRole('status')).toContainText('没有可见运行')
-      await inspectState(page, 'runs-empty', '.workbench-content', 73)
+      await inspectState(page, 'runs-empty', '.workbench-content', 'workbench-refinement')
     }
     if (query === 'settings') {
       for (const [category, name] of [['策略表', 'policy'], ['白名单与工具', 'whitelist'], ['框架接入', 'frameworks']]) {
         await page.locator('.settings-panel').getByRole('button', { name: category, exact: true }).click()
-        await inspectState(page, `settings-${name}`, '.workbench-content', 73)
+        await inspectState(page, `settings-${name}`, '.workbench-content', 'workbench-refinement')
       }
     }
   }

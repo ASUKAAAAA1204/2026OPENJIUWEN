@@ -401,3 +401,73 @@ B 的验证脚本可以从现有授权接口带回原始事件和签名检查点
 **阻塞**：三框架在线委派记录需按 M2 矩阵补采；投影重建 CLI 与 M5 人工标注不在本批。
 
 **下一步**：补三框架在线委派复验、投影重建口径与 M5 硬门禁证据。
+
+### 2026-12-07 主线同步与跨轮上下文接入
+
+**内容**：合并 `origin/main@d3791e9`（模型前隐私检查、原生委派、领取恢复、模型请求前任务文本检查），解决迁移、恢复扫描与工作台样式三处冲突；未领取轮次维持“已知失败”语义，不虚增复核队列。为 Agent 对话接入历史上下文：已完成轮次的用户原文与助手正文（附本轮工具名）在发轮次时写入上下文快照，随领取下发；失败或未知轮次不进入上下文；窗口 20 条消息、8000 字符，按最近轮次截断；历史与当前任务共用发送前隐私检查。
+
+**产出**：schema v5（`agent_conversation_contexts`，只可追加；兼容已执行旧 v4 的本地库）；`TurnRequest.history`、服务端装配与窗口截断、worker 载荷校验、`deepseek_step` 历史消息与隐私拦截；对话页文案更新；性能矩阵扩为八页 × 四档。
+
+**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；全量 1266 passed，2 failed + 14 errors 均为当前环境缺 `openjiuwen`，在 SDK 环境 `fixtures/a_acceptance` 128 passed；前端 `npm run verify` 退出 0（类型、Lint、样式、契约、172 单测、生产构建、体积预算、128 浏览器用例、八页四档性能）。A 的 Python 3.12 锁定冻结三轮 PASS：1092 个固定 nodeid，每轮 1089 通过、3 登记跳过、0 失败，源码与依赖指纹一致（`outputs/a-review-20261207-r2/summary.json`）。首次冻结第三轮出现 1 个 setup 级 `PermissionError`（临时目录），单测复跑通过，失败报告保留在 `outputs/a-review-20261207`，不将重跑结果写成首轮即通过。A 的进程级恢复探针在 worker 退出后 59.922 秒落定 UNKNOWN_OUTCOME（`outputs/a-recovery-20261207/probe.log`）；B 的本机规则测量 Gate P95 0.4285ms、意图落账 P95 14.333ms、结果落账 P95 11.243ms（`outputs/b-bench-20261207/bench.json`）。
+
+**边界**：本轮未推送、未开 PR；跨轮在线模型验收、网络远端 Git、Narrator 实际读屏仍未关闭；C2 的 typed debt 无损映射与孤儿断言分母仍阻塞。
+
+**下一步**：推送并按最新 main 重建 PR；在授权范围内跑三框架跨轮追问与工具追问；补 C2 契约后关闭评测缺口。
+
+### 2026-12-07 C2 孤儿断言分母保真（D 侧）
+
+**内容**：`compute_run` 增加 `decision_scope_count`，显式表达“真实决策 + 无归属断言”的读数分母；不把孤儿伪造成决策 ID。评估 API 不再因孤儿断言静默丢弃整次运行，管理快照投影与前端 `sample_runs` 契约改为用范围计数核对证据类分母，并在样本列表标注“含无归属断言”。C2 的 A 侧 typed debt 无损映射仍需 A 提供映射事实。
+
+**产出**：`engine/v27/readings.py`、`readings/service.py`、`evaluation/management.py`、`ui/src/components/workbench/evaluations.ts`、`EvaluationPanel.vue`、`docs/api/v27-evaluation-frontend-contract.md`；B/C/平台/前端各层对应测试。
+
+**验证**：`tests/platform tests/contracts` 360 passed / 1 skipped；B/C 根模块 226 passed；`tests` 全量 1089 passed / 3 skipped。冻结三轮 1092 个固定 nodeid 每轮 1089 通过、3 登记跳过、0 失败，身份与源码指纹一致（当前源码指纹见 `outputs/a-review-20261208-r7/summary.json`；C2 改动后的首轮通过记录为 `outputs/a-review-20261207-r3b/summary.json`）。前端 typecheck、ESLint、Stylelint、契约校验、173 单测、生产构建、体积预算、128 浏览器用例、八页四档性能全部通过。首轮冻结在未设置 `PYTHONPATH=src` 时子进程缺 `assurance_ledger`，1 项环境失败；失败报告保留在 `outputs/a-review-20261207-r3`，未将修正后的重跑写成首轮即通过。
+
+**边界**：未推送；未把本项写成三类标记与快照回放的 M5 验收；C2 的 A 侧 typed debt 无损映射仍待 A 提供映射事实。
+
+### 2026-12-07 D3 本地生命周期与备份恢复
+
+**内容**：新增 `scripts/verify_platform_lifecycle.py`，用独立临时配置与回环端口完成三轮“启动 → `/healthz` → `/readyz` 检查 → 优雅停止”，再做一次备份、复制恢复与完整性/版本/表行数校验。探测不启动框架 worker、不联网、不调用模型。
+
+**证据**：`outputs/d3-lifecycle-20261207-r3/summary.json` 三轮均 healthy，启动 1.156–1.218 s，优雅停止 0.14–0.204 s，日志含 `Application shutdown complete` 且端口释放；备份/恢复 `integrity_check=ok`、`schema_version=5`、29 张表行数一致、两侧 SHA-256 相同。未启动 worker 时 `/readyz` 为 503，但 `database_writable` 与 `schema_current` 为 true，已在脚本中单独核对。
+
+**边界**：撰写本节时本机 Docker 守护进程未运行；Docker 恢复后的镜像级证据见下节。未推送。
+
+### 2026-12-07 D3 容器镜像与干净环境（Docker 恢复后）
+
+**内容**：用 Git 跟踪文件树作为构建上下文生成 `temisguard/app:v2.7` 与 `temisguard/web:v2.7`（构建上下文排除无法访问的测试临时目录）；新增 `scripts/verify_docker_lifecycle.py`，以独立 compose 项目完成三轮 `up --wait → 容器健康 → HTTP 探针 → down`，并在停止后从命名卷读取 schema。宿主 8080 被其他项目占用，演练用 `127.0.0.1:18080` 覆盖端口并同步 `TEMIS_PUBLIC_ORIGIN`。
+
+**证据**：`outputs/d3-docker-20261207-r3/summary.json` 三轮均 PASS：up 12.91–12.99 s、down 1.89–1.98 s，app/web 均 healthy，`/healthz` 200，首页 200 且含应用标记，停止后无残留容器，数据卷 schema 5。`/readyz` 503 且 `worker_registered=false`、`database_writable/schema_current=true`，与镜像不启动框架 worker 的设计一致。干净容器证据：`outputs/d3-docker-20261207-r3/clean-env-worker.json`，`python:3.12-slim` 中安装 `.[api,ledger_crypto]` 后 worker 入口正常输出 `--framework` 用法。
+
+**边界**：CI 失败注入已在本地按同一命令完成负向验证；托管 GitHub Actions 的红色构建仍未触发（如需线上证据需可写远端与 Actions 运行）。镜像按设计不包含三框架 SDK worker；未推送。
+
+### 2026-12-07 D3 CI 门禁失败注入（本地）
+
+**内容**：按 `.github/workflows/python-verify.yml` 的同一条命令 `python -m pytest tests/platform -q` 注入一个必然失败的临时测试，确认门禁返回非零；随后删除注入文件并复跑确认恢复。
+
+**证据**：`outputs/d3-docker-20261207-r3/ci-failure-injection.json`。注入轮退出 1，`1 failed, 232 passed, 1 skipped`；清理后复跑退出 0，`232 passed, 1 skipped`；注入文件 SHA-256 与内容已记录，清理后 Git 无残留。
+
+**边界**：这是本地门禁传播验证，不等同于托管 CI 的红色构建记录；未推送。
+
+### 2026-12-07 D3 无密钥交付包
+
+**内容**：新增 `scripts/build_delivery_package.py`，仅打包 Git 跟踪文件（跳过 `.env`、私钥/证书、密钥文件名），逐文件扫描私钥 PEM、OpenAI/GitHub/AWS 凭据与 Bearer 值，生成确定性 ZIP、`manifest.json` 与 `secret-scan.json`；占位符（含 `not-a-real`、`example` 等标记）单独记录，不计为真实凭据。
+
+**证据**：`outputs/delivery-20261207-r2/` 由 `e2e189a` 构建，2092 个文件、包内 103,151,573 字节、ZIP 可读；`secret_hits=[]`，2 条已声明占位符（`fixtures/a_capture/test_model_setup.py` 与 `docs/PROGRESS.md` 中的 `sk-offline-test-not-a-real-key` 引用）；`skipped_sensitive_names=[]`。
+
+**边界**：交付包不含未跟踪文件与 `outputs/`，不替代 Docker 镜像或干净环境安装验收；未推送。
+
+### 2026-12-08 B1 控制矩阵修复与委派场景
+
+**内容**：修复两处测试侧回归——固定模型 worker 的 `plan` 缺少 `history` 参数，导致三框架都无法起轮；本机 `.venv-m0-frameworks` 缺少仓库锁文件已包含的 `python-dotenv 1.2.4` 与 `rfc8785 0.1.4`，补齐后恢复。控制矩阵新增 `delegate` 场景：委派门禁 ALLOW，校验 `EXEC_FINISHED` 输出的 `child_run_id`/`parent_run_id`，并回读 `runs` 表确认父子关联已持久化；委派标题按框架唯一，避免固定计划路径冲突。
+
+**证据**：`outputs/b1-controls-20261208-r3/report.json`，三框架 24/24（每框架 7 个控制场景 `deny/failed/allow/rewrite/notice/delegate/cancel` + `resume` 三段），147 条事件，`offline_verification=PASS`，链验证通过；另保留 `outputs/b1-delegate-j`、`outputs/b1-delegate-graph`、`outputs/b1-delegate-agents` 单场景报告。
+
+**边界**：固定模型离线运行，非在线 DeepSeek；worker 工具面覆盖 6/11 类，`policy_decision`、`human_ack`、`abort`、`run_close`、`final_claim` 仍为平台侧语义，未纳入 worker 矩阵；本机 venv 修复属环境补齐，锁文件本身无需变更。未推送。
+
+### 2026-12-15 ICT 3.2 仓库内整合
+
+**内容**：把 3.2 从 `outputs/ict32-local`（被 `.gitignore` 忽略）与 `新建文件夹` 的散件整理成仓库内可运行的版本。复核引擎入 `src/assurance_ledger/recompute/`（`impact_rules.py` 197 行、`adapter.py` 131 行、`selftest.py` 158 行，`adapter` 改为包内/目录内双模式导入）；冻结清单与四份披露原件入 `fixtures/ict32/`；只读查阅页入 `ui/public/ict32/`；P1 后端与门禁的 15 个源码件入 `tests/data/ict32/` 作夹具；38 件交付包去重后归档 `docs/ICT-3.2/bundles/`（`bundles/` 列入 `.gitignore`，仓库只跟踪 `BUNDLE-INDEX.md`）。`scripts/ict32_case.py` 改为从 `fixtures/ict32` 取数、从 `src` 导入引擎；`ict32_verify.py`、`ict32_sdk.py`、`ict32_session_test.py` 引入 `private_roots()`，支持 `ICT32_LOCAL`/`ICT32_BASELINE` 覆盖并在缺树时报明确错误。
+
+**证据**：`python -m pytest tests/test_ict32_recompute.py -q` 为 22 passed、1 skipped；`python -B scripts/ict32_case.py` 输出 `screen` 为 `OUTCOME_CHANGED`、`watch` 为 `SUPPORT_CHANGED`，新金额均为 1,003,411,310.27 分；`python -B scripts/ict32_session_test.py`（Chromium 1248）两段 PASS——SQL 重放与移动端复核渲染、Chromium 跨标签退出与迟到响应抑制；`python -B scripts/ict32_verify.py` 核验 1,970 个基线文件、44 个模块文件、3 份依赖与 4 份披露文件。前端 `app.js` 与 `evidence.html` 的 SHA-256 与交付包原件逐字节一致。
+
+**边界**：22 条为 `impact_rules` 纯函数断言，`adapter` 的 16 条持久化断言（幂等重放、四线程收敛、SQL 拒删、注入回滚）依赖 `os.geteuid` 等 POSIX 语义，在 Windows 上跳过，未在本次执行；`ict32_verify.py --run` 的完整九组门禁仍需私有交付树与 `pin/{W,R,I}` 三份 ZIP，未纳入仓库。未提交。

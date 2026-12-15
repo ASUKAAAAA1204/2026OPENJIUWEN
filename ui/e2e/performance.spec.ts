@@ -21,7 +21,7 @@ declare global {
   interface Window { __workbenchMetrics: { lcp: number; longTasks: number[]; cls: number; interaction: number; shifts: Array<{ value: number; nodes: string[] }> } }
 }
 
-test('生产七页面API四档加载、导航和核心操作达到预算', async ({ page, browserName, browser }) => {
+test('生产八页面API四档加载、导航和核心操作达到预算', async ({ page, browserName, browser }) => {
   test.setTimeout(120000)
   const samples: Array<Record<string, unknown>> = []
   const directory = '../docs/reviews/ui/quality-round-72'
@@ -36,6 +36,8 @@ test('生产七页面API四档加载、导航和核心操作达到预算', async
   await page.route('**/api/v27/management', route => route.fulfill({ json: { ...createManagementDemo(), source: 'ledger' } }))
   await page.route('**/api/v27/settings', route => route.fulfill({ json: policySettingsFixture(policyCatalogFixture()) }))
   await page.route('**/api/v27/policies', route => route.fulfill({ json: policyCatalogFixture() }))
+  await page.route('**/api/v27/conversations?*', route => route.fulfill({ json: { source: 'ledger', items: [], next_offset: null } }))
+  await page.route('**/api/v27/conversations', route => route.fulfill({ json: { source: 'ledger', items: [], next_offset: null } }))
   await page.route('**/api/v27/runs/create', route => route.fulfill({ json: { source: 'ledger', action: 'create', request_id: route.request().postDataJSON().request_id, audit_id: 'PERF-CREATE', created: true, snapshot: lifecycleFixture() } }))
   await page.route('**/api/v27/approvals/*/respond', route => {
     const item = approvals[0]
@@ -64,7 +66,7 @@ test('生产七页面API四档加载、导航和核心操作达到预算', async
   })
   for (const width of [1440, 1024, 390, 320]) {
     for (const source of ['api']) {
-    for (const section of ['工作台', '运行记录', '人工审批', '证据与债务', '版本评估', '设置', '运行详情']) {
+    for (const section of ['Agent 对话', '工作台', '运行记录', '人工审批', '证据与债务', '版本评估', '设置', '运行详情']) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('about:blank')
     const started = performance.now()
@@ -72,7 +74,7 @@ test('生产七页面API四档加载、导航和核心操作达到预算', async
     const query = source === 'api' ? '?workspace=api&runs=api&approval=api&debt=api&evaluation=api&settings=api' : ''
     await page.goto(`/${query}#${hash}`, { waitUntil: 'load' })
     await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible()
-    const readySelector: Record<string, string> = { 工作台: '.run-create-form', 运行记录: '.service-run-history .history-card', 人工审批: '.approval-actions', 证据与债务: '.debt-list .history-card', 版本评估: '.metrics-grid', 设置: '.settings-panel .approval-facts', 运行详情: '.decision-row' }
+    const readySelector: Record<string, string> = { 'Agent 对话': '.task-workspace', 工作台: '.run-create-form', 运行记录: '.service-run-history .history-card', 人工审批: '.approval-actions', 证据与债务: '.debt-list .history-card', 版本评估: '.metrics-grid', 设置: '.settings-panel .approval-facts', 运行详情: '.decision-row' }
     if (source === 'api') await expect(page.locator(readySelector[section]).first()).toBeVisible()
     await expect(page.locator('script[src*="/@vite/client"]')).toHaveCount(0)
     await page.evaluate(() => document.fonts.ready)
@@ -83,7 +85,16 @@ test('生产七页面API四档加载、导航和核心操作达到预算', async
     let operationMs: number | null = null
     if (source === 'api') {
       let action: () => Promise<void>, verify: () => Promise<void>
-      if (section === '工作台') {
+      if (section === 'Agent 对话') {
+        const button = page.getByRole('button', { name: '刷新会话列表', exact: true })
+        await button.scrollIntoViewIfNeeded()
+        action = async () => {
+          const response = page.waitForResponse(value => value.url().includes('/api/v27/conversations') && value.request().method() === 'GET')
+          await button.click()
+          await response
+        }
+        verify = () => expect(page.locator('.task-workspace [role="alert"]')).toHaveCount(0)
+      } else if (section === '工作台') {
         await page.getByLabel('业务任务标识', { exact: true }).fill('BUSINESS-42')
         await page.getByLabel('任务描述', { exact: true }).fill('核查项目文件并生成修改建议')
         await page.getByLabel('授权工作目录', { exact: true }).selectOption('workspace-1')

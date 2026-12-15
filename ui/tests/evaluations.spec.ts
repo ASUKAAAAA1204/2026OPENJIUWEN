@@ -42,6 +42,25 @@ describe('版本读数与样本约束', () => {
       (data: ReturnType<typeof evaluationFixture>) => { data.versions[0].sample_runs[1].decision_ids[0] = data.versions[0].sample_runs[0].decision_ids[0] },
     ]) { const data = evaluationFixture(); mutate(data); expect(() => parseEvaluations(data)).toThrow() }
   })
+  it('孤儿断言以决策范围计入分母，不伪造决策 ID', () => {
+    const data = evaluationFixture()
+    const run = data.versions[0].sample_runs[0]!
+    run.decision_scope_count = 3
+    const scoped = () => ({ numerator: 0, denominator: 3, value: 0, status: 'VALUE' as const })
+    run.readings.evidence_completeness = scoped()
+    run.readings.freshness = scoped()
+    run.readings.mark_density = scoped()
+    run.readings.reproducibility = { ...scoped(), evaluable_coverage: scoped() }
+    const parsed = parseEvaluations(data).versions[0].sample_runs[0]!
+    expect(parsed.decision_ids).toHaveLength(2)
+    expect(parsed.decision_scope_count).toBe(3)
+    const tooSmall = evaluationFixture()
+    tooSmall.versions[0].sample_runs[0]!.decision_scope_count = 1
+    expect(() => parseEvaluations(tooSmall)).toThrow()
+    const mismatched = evaluationFixture()
+    mismatched.versions[0].sample_runs[0]!.decision_scope_count = 3
+    expect(() => parseEvaluations(mismatched)).toThrow()
+  })
   it('拒绝不符合分子分母的读数与债务，并阻止不同口径比较', () => {
     const invalid = evaluationFixture()
     invalid.versions[0].sample_runs[0].readings.evidence_completeness.value = 1

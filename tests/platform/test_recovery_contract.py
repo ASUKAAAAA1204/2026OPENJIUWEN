@@ -75,7 +75,8 @@ def test_unclaimed_turn_has_claim_grace(platform):
             (turn_id,)).fetchone()
     assert turn["status"] == "starting" and turn["worker_id"] is None
 
-    # 超过领取时限后清理为 unknown
+    # 超过领取时限后清理为已知失败：从未被 worker 领取，不可能产生副作用，
+    # 因此不进复核队列；这与已领取后心跳丢失的 unknown 区分开。
     assert _recover(platform, moment + timedelta(seconds=61)) == [turn_id]
     with read_connection(platform.config.database) as db:
         turn = db.execute(
@@ -84,11 +85,9 @@ def test_unclaimed_turn_has_claim_grace(platform):
         terminal = db.execute(
             "SELECT COUNT(*) FROM turn_events WHERE turn_id=? AND type='turn_failed'",
             (turn_id,)).fetchone()[0]
-    assert turn["status"] == "unknown" and turn["worker_id"] is None
+    assert turn["status"] == "failed" and turn["worker_id"] is None
     assert terminal == 1
-    assert _queued_reviews(platform, run_id) == [{
-        "kind": "UNKNOWN_OUTCOME", "status": "queued",
-        "reason": "turn 超过领取时限"}]
+    assert _queued_reviews(platform, run_id) == []
 
     # 重复扫描幂等，不追加事件或复核记录
     assert _recover(platform, moment + timedelta(seconds=62)) == []
@@ -97,7 +96,7 @@ def test_unclaimed_turn_has_claim_grace(platform):
             "SELECT COUNT(*) FROM turn_events WHERE turn_id=? AND type='turn_failed'",
             (turn_id,)).fetchone()[0]
     assert terminal == 1
-    assert len(_queued_reviews(platform, run_id)) == 1
+    assert len(_queued_reviews(platform, run_id)) == 0
 
 
 def test_completed_decision_is_not_marked_unknown(platform):

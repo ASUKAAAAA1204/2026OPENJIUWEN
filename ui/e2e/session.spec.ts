@@ -38,12 +38,18 @@ test('登录失败清空密码，重新读取后登录并退出清理页面', as
   const result = await new AxeBuilder({ page }).include('.session-panel').analyze()
   expect(result.violations.filter(value => ['serious', 'critical'].includes(value.impact ?? ''))).toEqual([])
   await panel.getByLabel('密码', { exact: true }).fill('test-secret')
-  await panel.getByRole('button', { name: '登录本机账号' }).click()
+  await Promise.all([
+    page.waitForEvent('load'),
+    panel.getByRole('button', { name: '登录本机账号' }).click(),
+  ])
   await expect(page).toHaveTitle('设置 · TemisGuard')
   await expect(panel).toContainText('本机开发者')
   await inspectState(page, 'session-authenticated', '.session-panel')
   await panel.getByLabel('确认退出并清除当前页面的账号数据').check()
-  await panel.getByRole('button', { name: '退出本机账号' }).click()
+  await Promise.all([
+    page.waitForEvent('load'),
+    panel.getByRole('button', { name: '退出本机账号' }).click(),
+  ])
   await expect(page).toHaveTitle('设置 · TemisGuard')
   await expect(panel.getByLabel('账号', { exact: true })).toBeVisible()
   await expect(panel.getByLabel('账号', { exact: true })).toHaveValue('')

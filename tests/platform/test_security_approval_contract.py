@@ -141,3 +141,25 @@ def test_origin_cursor_and_role_guards(platform):
               "request_id": "auditor-create"},
         headers={"X-CSRF-Token": csrf, "Idempotency-Key": "auditor-create"})
     assert denied.status_code == 403
+
+
+def test_approval_execution_grant_bound_to_live_claimed_turn(platform):
+    run_id = platform.create_run("approval-owner")["snapshot"]["run"]["id"]
+    turn_id, _, item = _ask(platform, run_id, "DEC-APPROVAL-OWNER")
+    assert _respond(platform, item, key="owner-approval").status_code == 200
+    other = platform.client.post(
+        "/internal/v1/workers/register",
+        json={"framework": "openJiuwen", "version": "0.1.20.post1",
+              "pid": 2, "capabilities": {}},
+        headers={"X-Worker-Bootstrap-Token": platform.config.security.worker_bootstrap_token})
+    assert other.status_code == 200
+    path = f"/internal/v1/approvals/{item['approval_id']}/wait?timeout=1"
+    invalid = platform.client.get(path, headers={"X-Worker-Token": other.json()["token"]})
+    assert invalid.status_code == 403
+    owner = {"X-Worker-Token": platform.worker_token}
+    assert platform.client.get(path, headers=owner).json()["execute"] is True
+    platform.finish(turn_id, outcome="unknown")
+    historical = platform.client.get(path, headers=owner)
+    assert historical.status_code == 200
+    assert historical.json()["status"] == "approved"
+    assert historical.json()["execute"] is False

@@ -1,6 +1,6 @@
 import type { Framework, RunPreview } from './model'
 import { relatedRun } from './runs'
-export const workspaceSections = ['工作台', '运行记录', '人工审批', '证据与债务', '版本评估', '设置'] as const
+export const workspaceSections = ['工作台', '运行记录', '人工审批', '证据与债务', '版本评估', 'Agent 对话', '设置'] as const
 export type WorkspaceSection = typeof workspaceSections[number]
 export function readWorkspaceSection(hash: string): WorkspaceSection | null {
   const params = new URLSearchParams(hash.replace(/^#/, ''))

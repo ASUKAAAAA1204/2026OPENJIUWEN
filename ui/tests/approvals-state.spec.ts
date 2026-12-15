@@ -4,6 +4,13 @@ import { createApprovalDemo, parseApprovals, useApprovals } from '../src/compone
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 describe('审批约束', () => {
+  it('已取消审批可与其他审批一起读取，且不能伪装成人工或超时应答', () => {
+    const [pending] = createApprovalDemo()
+    const cancelled = { ...pending, approval_id: 'APV-CANCELLED', status: 'cancelled', can_respond: false }
+    expect(parseApprovals([pending, cancelled])).toHaveLength(2)
+    expect(() => parseApprovals([{ ...cancelled, can_respond: true }])).toThrow()
+    expect(() => parseApprovals([{ ...cancelled, response: { approve_result: 'timeout' } }])).toThrow()
+  })
   it('拒绝高危超时放行及重复审批编号', () => {
     const items = createApprovalDemo()
     expect(() => parseApprovals([{ ...items[0], timeout_policy: 'ALLOW' }])).toThrow()

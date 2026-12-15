@@ -19,7 +19,7 @@ const filtered = computed(() => items.value.filter(item => {
     `${item.title} ${item.run_id} ${item.approval_id}`.toLowerCase().includes(query.value.trim().toLowerCase())
 }))
 const current = computed(() => selected.value ? filtered.value.find(item => item.approval_id === selected.value) : filtered.value[0])
-const labels = { pending: '待人工复核', approved: '已批准', rejected: '已拒绝', timeout: '服务端已超时处置' }
+const labels = { pending: '待人工复核', approved: '已批准', rejected: '已拒绝', timeout: '服务端已超时处置', cancelled: '已随运行取消' }
 const remaining = computed(() => current.value ? Math.max(0, Math.ceil((Date.parse(current.value.expires_at) - now.value) / 1000)) : 0)
 function refresh() { note.value = ''; confirm.value = false; return load() }
 watch(() => [current.value?.approval_id, current.value?.revision, mode.value], () => { note.value = ''; confirm.value = false; error.value = '' })

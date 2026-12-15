@@ -1,0 +1,76 @@
+{
+  "d379": {
+    "commit": "d3791e99b7f0683bff1a071fd6833bc3c028bd1a",
+    "tree": "a48a884103aa66712e89bddc549d6c42ee964da7",
+    "archive_included": false
+  },
+  "dependencies": [
+    {
+      "name": "OpenJiuwen d379 V2.1 workbench input ZIP",
+      "sha256": "4911973cfa1f34e1897eb78786452b59535d685a7aafad7af308f25a1e121687",
+      "required_projection": [
+        "_core/finance_proof.py"
+      ],
+      "included": false
+    },
+    {
+      "name": "688439 restatement candidate ZIP",
+      "sha256": "03bb428e115aef145892d367287f7b5ab0421b6296b3867d764b7022122ef4ef",
+      "required_projection": [
+        "restatement_local.py"
+      ],
+      "included": false
+    },
+    {
+      "name": "688439 independent read-only verification ZIP",
+      "sha256": "76ce07913691f5bfe7e151bd9b5c1339085368c25ba955e907105dc113d21a34",
+      "required_projection": [
+        "independent_check.py",
+        "independent-receipt.json"
+      ],
+      "included": false
+    }
+  ],
+  "public_documents": [
+    {
+      "filename": "fy2023.pdf",
+      "issuer": "600519 FY2023 original report",
+      "physical_page": 63,
+      "url": "https://static.cninfo.com.cn/finalpage/2024-04-03/1219506510.PDF",
+      "sha256": "2125ff97a452ea79b0d784e2432f7d224b6aecc330b644b593477d69e22f4ed1"
+    },
+    {
+      "filename": "original.pdf",
+      "issuer": "688439 FY2024 original report",
+      "physical_page": 128,
+      "url": "https://static.cninfo.com.cn/finalpage/2025-04-26/1223329277.PDF",
+      "sha256": "231fc7bc49a03946ab42f423ec351a7042f70020fdd6c633f20eb1348134ac97"
+    },
+    {
+      "filename": "corrected.pdf",
+      "issuer": "688439 FY2024 corrected report",
+      "physical_page": 128,
+      "url": "https://static.cninfo.com.cn/finalpage/2026-04-30/1225266738.PDF",
+      "sha256": "1460ba547b2703743f55c5043d30a74f8d13b0fb7185cd9510ad8f4191117491"
+    },
+    {
+      "filename": "notice.pdf",
+      "issuer": "688439 prior-period correction notice",
+      "physical_pages": [
+        1,
+        2
+      ],
+      "url": "https://static.cninfo.com.cn/finalpage/2026-04-30/1225266670.PDF",
+      "sha256": "e501beae3d19672b40c765a9430e5f819658fd7be345a6a3d09b3a909ee83ee1"
+    }
+  ],
+  "original_core_sha256": {
+    "UI-V2-RECEIPT.txt": "ed9ef6269b8e196f01170b1532a02c69c8510275d82b23618b326ee4ebaca38b",
+    "app.js": "bca726cd5212a4094a3b6a499b0076d1c33ded17c1c910302d556e94f42af9d6",
+    "check_revocation_chromium.py": "9acc0d3abc90cd9bff6596d7835d6b498717c2fb38b1ec8d54f702044ef4540a",
+    "evidence.html": "a7471c089a783ffd4ed75c9d88b455c77c98adcb3f7b0ee0f7ec9d75faad25b7",
+    "evidence_office.py": "32296e80cc7a0d8261f7d187d385dc321191b8c839ee22d89eed22580612d0c0",
+    "provision_public_fixture.py": "a1702b248ffa730e613d043762c735b21c27158bf72a875eecf30ecc9b9e1451"
+  },
+  "pdfs_included": false
+}

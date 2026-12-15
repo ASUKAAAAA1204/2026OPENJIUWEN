@@ -168,6 +168,9 @@ def test_missing_decision_denominator_and_no_double_count():
     assert reading(out, "uncertainty_debt")["unresolved_count"] == 1
     reasons = [r for r in out["review_reasons"] if r["code"] == "MISSING_DECISION"]
     assert len(reasons) == 1  # 同一 claim 不重复计数
+    # 真实决策 1 个 + 无归属断言 1 个；孤儿不伪造决策 ID，只体现在范围计数。
+    assert out["decision_ids"] == ["d1"]
+    assert out["decision_scope_count"] == 2
 
 
 def test_evidence_completeness_requires_all_fields():
@@ -395,7 +398,8 @@ def test_run_output_schema_and_no_ars_score_band():
     assert list(out) == [
         "schema_version", "run_id", "skill_id", "skill_version", "completed_at",
         "status", "valid_for_aggregation", "decision_ids", "decision_classes",
-        "whitelist_decision_count", "readings", "review_reasons",
+        "decision_scope_count", "whitelist_decision_count", "readings",
+        "review_reasons",
     ]
     assert out["status"] == "closed"
     assert out["valid_for_aggregation"] is True

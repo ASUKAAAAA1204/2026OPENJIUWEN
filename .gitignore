@@ -57,3 +57,13 @@ desktop.ini
 
 # M0 isolated environments
 .venv-*/
+
+# 本地工具残留（pip 构建缓存、pytest 临时目录、浏览器 MCP 与评测缓存）
+pip-*/
+pytest-of-*/
+.playwright-mcp/
+.deepeval/
+新建文件夹/
+
+# ICT 3.2 交付包原件：含私有复跑件，仅本地归档，仓库只保留 BUNDLE-INDEX.md
+docs/ICT-3.2/bundles/

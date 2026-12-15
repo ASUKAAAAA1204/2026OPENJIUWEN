@@ -16,7 +16,7 @@ from ..deps import (
 )
 from ..errors import ApiError
 from ..pagination import decode_cursor, encode_cursor
-from ..schemas.contracts import LifecycleAction, RunCreateRequest
+from ..schemas.contracts import LifecycleAction, OutcomeReview, RunCreateRequest
 
 router = APIRouter(prefix="/api/v27", tags=["runs"])
 
@@ -100,6 +100,25 @@ def close_run(request: Request, run_id: str, body: LifecycleAction):
     _idempotent_body(request, body.request_id)
     state = platform_state(request)
     return lifecycle.close_run(
+        state.writer, state.store, state.config, user=context.user, run_id=run_id,
+        payload=body.model_dump(), request_id=body.request_id)
+
+
+@router.get("/runs/{run_id}/outcome-review")
+def read_outcome_review(request: Request, run_id: str, db=Depends(read_db)):
+    context = require_auth(request)
+    state = platform_state(request)
+    run = lifecycle.require_run(db, run_id)
+    require_view(context.user, run, state)
+    return lifecycle.outcome_review_snapshot(db, state.config, run, context.user)
+
+
+@router.post("/runs/{run_id}/outcome-review")
+def submit_outcome_review(request: Request, run_id: str, body: OutcomeReview):
+    context = require_csrf(request)
+    _idempotent_body(request, body.request_id)
+    state = platform_state(request)
+    return lifecycle.review_unknown_run(
         state.writer, state.store, state.config, user=context.user, run_id=run_id,
         payload=body.model_dump(), request_id=body.request_id)
 

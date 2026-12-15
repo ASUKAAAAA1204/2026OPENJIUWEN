@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises'
 test.beforeEach(async ({ page }) => workbenchApi(page))
 
 test('工作台导航、通知、键盘和减少动态效果', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?workspace=api')
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: '跳转到工作区' })).toBeFocused()
   await page.keyboard.press('Enter')

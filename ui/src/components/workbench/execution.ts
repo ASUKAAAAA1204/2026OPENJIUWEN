@@ -8,12 +8,13 @@ export type ExecutionEvent =
   | { seq: number; type: 'approval_requested'; turn_id: string; approval_id: string; decision_id: string; expires_at: string }
   | { seq: number; type: 'tool_result'; turn_id: string; decision_id: string; status: 'EXEC_FINISHED' | 'EXEC_FAILED' | 'UNKNOWN_OUTCOME'; summary: string; evidence_ref: string | null }
   | { seq: number; type: 'turn_completed'; turn_id: string; run_state: 'open' | 'degraded' | 'closed' }
-  | { seq: number; type: 'turn_failed'; turn_id: string; outcome: 'known_failure' | 'unknown'; message: string }
+  | { seq: number; type: 'turn_failed'; turn_id: string; outcome: 'known_failure' | 'unknown' | 'cancelled'; message: string }
+  | { seq: number; type: 'turn_cancel_requested'; turn_id: string; reason: string }
 
 export interface ExecutionInput { runId: string; segment: number; task: string; requestId: string; expectedExecutionRevision?: string }
 export interface ExecutionState {
   source: 'ledger'; run_id: string; segment: number; revision: string
-  status: 'idle' | 'active' | 'completed' | 'failed' | 'unknown' | 'review'
+  status: 'idle' | 'active' | 'completed' | 'failed' | 'unknown' | 'review' | 'cancelling' | 'cancelled'
   request_id: string | null
 }
 export class ExecutionError extends Error { constructor(message: string, public readonly retryable = false, public readonly knownNotStarted = false) { super(message) } }
@@ -23,7 +24,7 @@ const gates: Gate[] = ['ALLOW', 'ASK', 'DENY', 'REWRITE', 'NONE']
 function ensure(condition: unknown): asserts condition { if (!condition) throw new ExecutionError('运行事件不符合契约，已停止展示。') }
 export function parseExecutionState(value: unknown, runId: string, segment: number): ExecutionState {
   if (!object(value) || value.source !== 'ledger' || value.run_id !== runId || value.segment !== segment ||
-    !text(value.revision, 160) || !['idle', 'active', 'completed', 'failed', 'unknown', 'review'].includes(String(value.status)) ||
+    !text(value.revision, 160) || !['idle', 'active', 'completed', 'failed', 'unknown', 'review', 'cancelling', 'cancelled'].includes(String(value.status)) ||
     (value.status === 'idle' ? value.request_id !== null : !text(value.request_id, 160))) {
     throw new ExecutionError('执行状态与当前运行或段号不一致，请重新核对。')
   }
@@ -53,7 +54,10 @@ export function parseExecutionEvent(value: unknown, runId: string): ExecutionEve
       ensure(['open', 'degraded', 'closed'].includes(String(value.run_state)))
       return value as unknown as ExecutionEvent
     case 'turn_failed':
-      ensure(['known_failure', 'unknown'].includes(String(value.outcome)) && text(value.message, 1000))
+      ensure(['known_failure', 'unknown', 'cancelled'].includes(String(value.outcome)) && text(value.message, 1000))
+      return value as unknown as ExecutionEvent
+    case 'turn_cancel_requested':
+      ensure(text(value.reason, 1000))
       return value as unknown as ExecutionEvent
     default:
       throw new ExecutionError('收到未知运行事件，已停止展示。')

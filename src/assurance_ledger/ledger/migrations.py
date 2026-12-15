@@ -11,7 +11,7 @@ from typing import Iterable
 
 from .canonical import utc_iso
 
-LATEST_VERSION = 4
+LATEST_VERSION = 5
 
 _V1: tuple[str, ...] = (
     """CREATE TABLE IF NOT EXISTS events(
@@ -363,8 +363,67 @@ _V4: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS delegations_decision ON delegations(parent_run_id, parent_decision_id)",
 )
 
+# v5：Agent 对话。分支早先把会话表放在 v4；主线 v4 已承载委派表，
+# 因此这里改用 IF NOT EXISTS，既升级主线库，也兼容已执行过旧 v4 的本地库。
+_V5: tuple[str, ...] = (
+    """CREATE TABLE IF NOT EXISTS agent_conversations(
+        conversation_id TEXT PRIMARY KEY,
+        owner_user_id TEXT NOT NULL REFERENCES users(user_id),
+        title TEXT NOT NULL,
+        framework TEXT NOT NULL CHECK(framework IN ('openJiuwen','LangGraph','OpenAI Agents SDK')),
+        workspace_id TEXT NOT NULL,
+        skill_id TEXT NOT NULL,
+        skill_version TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL)""",
+    """CREATE INDEX IF NOT EXISTS agent_conversations_owner
+        ON agent_conversations(owner_user_id, updated_at DESC, conversation_id)""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS turns_run_binding ON turns(turn_id, run_id)",
+    """CREATE TABLE IF NOT EXISTS agent_conversation_rounds(
+        conversation_id TEXT NOT NULL REFERENCES agent_conversations(conversation_id),
+        ordinal INTEGER NOT NULL CHECK(ordinal >= 1),
+        request_id TEXT NOT NULL,
+        request_hash TEXT NOT NULL,
+        user_text TEXT NOT NULL CHECK(length(trim(user_text)) > 0),
+        run_id TEXT NOT NULL UNIQUE REFERENCES runs(run_id),
+        turn_id TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(conversation_id, ordinal),
+        UNIQUE(conversation_id, request_id),
+        FOREIGN KEY(turn_id, run_id) REFERENCES turns(turn_id, run_id))""",
+    """CREATE TRIGGER IF NOT EXISTS agent_conversation_rounds_no_update
+        BEFORE UPDATE ON agent_conversation_rounds
+        BEGIN SELECT RAISE(ABORT,'conversation rounds are append only'); END""",
+    """CREATE TRIGGER IF NOT EXISTS agent_conversation_rounds_no_delete
+        BEFORE DELETE ON agent_conversation_rounds
+        BEGIN SELECT RAISE(ABORT,'conversation rounds are append only'); END""",
+    # 轮次启动时实际下发给模型的历史快照；与轮次同事务写入，重启后可原样复读
+    """CREATE TABLE IF NOT EXISTS agent_conversation_contexts(
+        turn_id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES agent_conversations(conversation_id),
+        messages_json TEXT NOT NULL,
+        created_at TEXT NOT NULL)""",
+    """CREATE TRIGGER IF NOT EXISTS agent_conversation_contexts_no_update
+        BEFORE UPDATE ON agent_conversation_contexts
+        BEGIN SELECT RAISE(ABORT,'conversation contexts are append only'); END""",
+    """CREATE TRIGGER IF NOT EXISTS agent_conversation_contexts_no_delete
+        BEFORE DELETE ON agent_conversation_contexts
+        BEGIN SELECT RAISE(ABORT,'conversation contexts are append only'); END""",
+    # 已执行旧 v4（仅会话表）的本地库补建委派表
+    """CREATE TABLE IF NOT EXISTS delegations(
+        parent_run_id TEXT NOT NULL REFERENCES runs(run_id),
+        parent_decision_id TEXT NOT NULL,
+        child_run_id TEXT NOT NULL UNIQUE REFERENCES runs(run_id),
+        request_id TEXT NOT NULL,
+        request_hash TEXT NOT NULL,
+        worker_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(parent_run_id, parent_decision_id, request_id))""",
+    "CREATE INDEX IF NOT EXISTS delegations_decision ON delegations(parent_run_id, parent_decision_id)",
+)
+
 MIGRATIONS: tuple[tuple[int, tuple[str, ...]], ...] = (
-    (1, _V1), (2, _V2), (3, _V3), (4, _V4))
+    (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5))
 # 重建表期间必须关闭外键，否则 DROP TABLE turns 会触发子表外键错误
 FOREIGN_KEYS_OFF = frozenset({3})
 

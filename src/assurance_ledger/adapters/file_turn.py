@@ -37,7 +37,7 @@ class ModelStep:
     tool_name: str | None = None
 
 
-Choose = Callable[[], Awaitable[ModelStep]]
+Choose = Callable[[str, tuple[tuple[str, str], ...]], Awaitable[ModelStep]]
 FileHandlers = dict[str, Callable[..., Awaitable[str]]]
 Dispatch = Callable[[str, Choose, FileHandlers], Awaitable[tuple[str | None, str]]]
 
@@ -73,13 +73,20 @@ def parse_step(completion, tools: tuple[str, ...] | None = None) -> ModelStep:
     return ModelStep(completion.model, text, call.id, args, call.function.name)
 
 
-async def deepseek_step(settings: DeepSeekSettings, task: str, tools: tuple[str, ...]) -> ModelStep:
+async def deepseek_step(settings: DeepSeekSettings, task: str, tools: tuple[str, ...],
+                        history: tuple[tuple[str, str], ...] = ()) -> ModelStep:
     # Keep the original operation intact. The user can retry with a task safe to send.
     private_kinds = private_text_kinds(task)
     if private_kinds:
         raise ModelTurnError(
             f"任务内容含{'、'.join(private_kinds)}，已在发送模型前暂停。请使用占位符或业务代号后重试。"
         )
+    for _role, content in history:
+        kinds = private_text_kinds(content)
+        if kinds:
+            raise ModelTurnError(
+                f"对话历史含{'、'.join(kinds)}，已在发送模型前暂停。请使用占位符或业务代号后重试。"
+            )
 
     import httpx
     from openai import APIError, AsyncOpenAI
@@ -88,9 +95,12 @@ async def deepseek_step(settings: DeepSeekSettings, task: str, tools: tuple[str,
     async with AsyncOpenAI(api_key=settings.api_key, base_url=settings.base_url, http_client=http,
                            max_retries=0, timeout=settings.timeout_seconds) as client:
         try:
+            messages = [{"role": "system", "content": INSTRUCTIONS}]
+            messages.extend({"role": role, "content": content} for role, content in history)
+            messages.append({"role": "user", "content": task})
             completion = await client.chat.completions.create(
                 model=settings.model, temperature=0, max_tokens=settings.max_tokens,
-                messages=[{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": task}],
+                messages=messages,
                 tools=[{"type": "function", "function": {"name": name, "description": OPERATIONS[name].description,
                                                          "parameters": OPERATIONS[name].parameters()}}
                        for name in tools],
@@ -147,7 +157,11 @@ class FileAdapter:
             if step is not None or model_error is not None:
                 raise RuntimeError("模型步骤重复调用")
             try:
-                step = await self.plan(request.task)
+                step = await self.plan(request.task, request.history)
+                if (step.tool_name == "edit_markdown_title"
+                        and step.arguments.get("path") == "@previous-markdown"
+                        and not request.previous_markdown_path):
+                    raise ModelTurnError("本会话没有可用于该修改的上一份 Markdown 文件")
             except ModelTurnError as exc:
                 model_error = exc
                 raise
@@ -186,6 +200,14 @@ class FileAdapter:
             """Write one UTF-8 file in the authorized workspace."""
             return await execute("write_file", {"path": path, "content": content})
 
+        async def edit_markdown_title(path: str, title: str) -> str:
+            """Replace only the leading H1 of an existing workspace Markdown file."""
+            args = {"path": path, "title": title}
+            if path != "@previous-markdown":
+                return await execute("edit_markdown_title", args)
+            return await execute("edit_markdown_title", args,
+                                 {"path": request.previous_markdown_path, "title": title})
+
         async def delete_file(path: str) -> str:
             """Delete one existing regular file in the authorized workspace."""
             return await execute("delete_file", {"path": path})
@@ -209,7 +231,8 @@ class FileAdapter:
             args = {"task": task} if title is None else {"task": task, "title": title}
             return await execute("delegate_task", args)
 
-        available = {"write_file": write_file, "delete_file": delete_file, "run_command": run_command,
+        available = {"write_file": write_file, "edit_markdown_title": edit_markdown_title,
+                     "delete_file": delete_file, "run_command": run_command,
                      "http_request": http_request, "git_publish": git_publish,
                      "delegate_task": delegate_task}
         handlers = {name: available[name] for name in self.destinations.tool_names()}
@@ -228,7 +251,7 @@ class FileAdapter:
             if step.call_id is None:
                 if entered or native_result != step.text:
                     raise RuntimeError("无工具轮次的返回内容不匹配")
-                message = "模型未请求工具操作。"
+                message = step.text
             else:
                 if not entered or step.tool_name is None or receipt is None or native_result != receipt:
                     raise RuntimeError("SDK 未返回该决策的执行回执")
@@ -236,8 +259,9 @@ class FileAdapter:
                 message = f"{label}成功，执行结果已记账。" if ok else f"{label}未获准或执行失败，请查看决策记录。"
                 if version_output:
                     message = f"{version_output}，执行结果已记账。"
-            await hooks.emit("assistant_delta", {"text": message})
-            return TurnResult("completed" if step.call_id is None or ok else "failed", message)
+            for offset in range(0, len(message), 4000):
+                await hooks.emit("assistant_delta", {"text": message[offset:offset + 4000]})
+            return TurnResult("completed" if step.call_id is None or ok else "failed", message[:1000])
         finally:
             self.active.pop(request.turn_id, None)
 
@@ -260,7 +284,7 @@ def configured(name: str, distribution: str, required: str, dispatch: Dispatch) 
     except ModelConfigError as exc:
         raise AdapterUnavailable(str(exc)) from None
 
-    async def plan(task: str) -> ModelStep:
-        return await deepseek_step(settings, task, destinations.tool_names())
+    async def plan(task: str, history: tuple[tuple[str, str], ...] = ()) -> ModelStep:
+        return await deepseek_step(settings, task, destinations.tool_names(), history)
 
     return FileAdapter(name, version, Path(root), plan, dispatch, destinations)

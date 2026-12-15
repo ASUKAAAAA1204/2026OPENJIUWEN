@@ -80,9 +80,10 @@ flowchart LR
 | 管理计算 | C 新增 `evaluation/management.py`，提供版本快照/比较、显式规则的发布评估、显式费率卡的债务估价；真实服务授权与发布另需接线 |
 | 债务模块 | B 的 v2.7 投影按 high/mid/low 加权、消解只追加；C 的 `ledger/debt_tracker.py` 仍为旧 CU 模型，持久化接线待联调 |
 | 后端平台 | main 已合并 FastAPI 中央服务、SQLite 主账本、单写者队列、本地账号/CSRF、审批、SSE、导出与接口文档；三框架受控工具与 worker 原生委派已接入 |
-| Studio UI | 已有 v2.7 工作台与前端契约；本次未修改 `ui/`，界面联调需按 `docs/api/generated/reference.md` 接入 |
+| Studio UI | Agent 对话为默认入口，支持会话持久化、原位审批、停止当前轮与逐轮账本跳转；已完成轮次作为历史上下文随轮次下发。`npm run verify` 覆盖八页 × 四档性能。 |
 | 测试 | 新增 Python core/SDK 两个独立 CI profile，各固定 nodeid 连跑三轮；平台 API 另有 `tests/platform` 与 `platform-api` CI job |
 | 文档构建 | PRD PDF 与架构图均可由脚本重复生成 |
+| ICT 3.2 | 证据换版重算引擎入库 `src/assurance_ledger/recompute/`，冻结输入与披露原件入 `fixtures/ict32/`，查阅页入 `ui/public/ict32/`；引擎契约与公开披露复算由 `tests/test_ict32_recompute.py` 覆盖 |
 
 ## 6. 口径迁移
 
@@ -169,7 +170,7 @@ python build/design/gen_arch.py
 
 ### Studio UI
 
-根目录已包含 Studio 源码，可使用以下入口；尚未完成 v2.7 接线：
+根目录已包含 Studio 源码，工作台经中央服务接口接入：
 
 ```bash
 cd ui
@@ -177,6 +178,20 @@ npm install
 npm run dev        # 本地开发
 npm run build      # 产出 dist/
 ```
+
+### ICT 3.2 证据换版复算
+
+财报复核场景的独立入口。原年报更正后，按证据坐标（发行人、报告年度、口径、报表、科目、期间、币种）定位原表，把新金额代回原门槛重算，输出「结论翻转 / 依据更新 / 需人工核对」三分类清单。只登记待复核项，不通知真实人员、不改原判、不发审批或支付指令。
+
+```bash
+# 引擎契约测试（跨平台；adapter 的 POSIX 断言在 Windows 上跳过）
+python -m pytest tests/test_ict32_recompute.py -q
+
+# 公开披露复算：读取 fixtures/ict32 的原表与更正公告，输出 event.json / review.json
+python -B scripts/ict32_case.py
+```
+
+引擎在 `src/assurance_ledger/recompute/`，冻结输入与四份披露 PDF 在 `fixtures/ict32/`，前端静态页在 `ui/public/ict32/`，P1 源码夹具在 `tests/data/ict32/`。浏览器竞态测试另需 Chromium：`python -B scripts/ict32_session_test.py`。验收级九组复跑脚本需私有交付树，见 [ICT 3.2 交付说明](docs/ICT-3.2/交付说明.md)。
 
 ## 8. 目录结构
 
@@ -188,6 +203,7 @@ docs/
   plan/         整改计划
   reviews/      评审记录
   reference/    大赛资料
+  ICT-3.2/      ICT 3.2 参赛材料、交付说明与交付包索引
   PROGRESS.md   进展记录（追加式）
 src/assurance_ledger/
   core/         数据模型：claim / evidence / rule / ledger_entry / ars / cost
@@ -201,13 +217,14 @@ src/assurance_ledger/
   policy/ gate/ 策略目录与四值判定
   readings/     八项读数、债务、回放、管理计算
   workers/ adapters/  worker 守护、内部协议、三框架适配入口
-scripts/        run_daily_agent / measure_ars / fetch_source / generate_sbom
-tests/          旧 ARS 与 v2.7 计算回归
-ui/             Vue Studio 源码与测试，v2.7 展示待接入
+  recompute/    证据换版重算引擎（impact_rules / adapter / selftest）
+scripts/        run_daily_agent / measure_ars / fetch_source / generate_sbom / ict32_case
+tests/          旧 ARS 与 v2.7 计算回归；test_ict32_recompute 覆盖 3.2 引擎契约
+ui/             Vue Studio 源码与测试；public/ict32/ 为 3.2 只读查阅页
 build/
   prd/          PRD PDF 构建
   design/       架构图构建
-fixtures/       行情快照与真实运行产物
+fixtures/       行情快照、真实运行产物；ict32/ 为 3.2 冻结输入与披露原件
 ```
 
 ## 9. 文档入口
@@ -217,6 +234,8 @@ fixtures/       行情快照与真实运行产物
 - [PRD PDF](docs/prd/TemisGuard-PRD-v2.7.pdf)
 - [架构图](docs/design/temisguard-architecture-v3.svg)
 - [创意提交 PPT](docs/ppt/ThemisGuard_创意提交_v0.2.pptx)
+- [ICT 3.2 交付说明](docs/ICT-3.2/交付说明.md) — 复现入口、私有树边界与 Linux 扩展
+- [ICT 3.2 交付包索引](docs/ICT-3.2/BUNDLE-INDEX.md) — 39 件交付包的去重摘要与提取位置
 - [进展记录](docs/PROGRESS.md)
 
 ## 10. 技术依赖

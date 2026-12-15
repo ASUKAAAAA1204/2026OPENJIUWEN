@@ -1,0 +1,19 @@
+{
+  "manifests": {
+    ".": 17,
+    "FE": 11,
+    "v2": 11,
+    "D32-002-v2-local": 5
+  },
+  "documents": 4,
+  "dependencies": 3,
+  "baseline_files": 1970,
+  "tree": "a48a884103aa66712e89bddc549d6c42ee964da7",
+  "platform": "win32",
+  "sdk": "0.1.20.post1",
+  "scope": "V2 in-memory",
+  "verified_rows": 3,
+  "restricted_reads_denied": 2,
+  "revoked_handles_denied": 2,
+  "independent_source_available": true
+}

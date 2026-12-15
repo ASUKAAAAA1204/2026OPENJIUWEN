@@ -67,16 +67,24 @@ onScopeDispose(() => { revision++; controller?.abort(); emit('busy', false) })
       <p v-if="!context.can_create" class="inspector-note">当前账号仅可查看配置，没有创建权限。</p>
       <div v-if="prerequisites.length" class="inline-feedback" role="status"><p><strong>创建条件尚未齐备</strong></p><ul><li v-for="item in prerequisites" :key="item">{{ item }}</li></ul></div>
       <fieldset :disabled="busy || stale || !context.can_create || !!result">
+        <div class="create-task-fields">
+        <h3>任务信息</h3>
         <label>业务任务标识<input v-model="input.task_id" maxlength="160" autocomplete="off" placeholder="例如 ISSUE-128，同一任务继续使用此标识" required /></label>
         <label>任务描述<textarea v-model="input.title" maxlength="2000" rows="4" required placeholder="说明任务目标与预期结果" /></label>
+        </div>
+        <div class="create-task-fields">
+        <h3>执行范围</h3>
         <label><span id="create-workspace-label">授权工作目录</span><select v-model="input.workspace_id" aria-labelledby="create-workspace-label" required><option value="" disabled>选择工作目录</option><option v-for="item in context.workspaces" :key="item.id" :value="item.id">{{ item.path }}</option></select></label>
         <p v-if="workspace" class="muted">文件与 Git 操作限定在 {{ workspace.path }}；命令仍需通过受控执行入口。</p>
         <label><span id="create-framework-label">账本运行框架</span><select v-model="input.framework" aria-labelledby="create-framework-label"><option v-for="item in context.frameworks" :key="item.name" :disabled="!item.available" :value="item.name">{{ item.name }} · {{ item.version }}{{ item.available ? '' : ' · 不可用' }}</option></select></label>
         <p class="muted">{{ context.frameworks.find(item => item.name === input.framework)?.reason }}</p>
         <label><span id="create-skill-label">Skill 与版本</span><select v-model="skillKey" aria-labelledby="create-skill-label" required><option value="" disabled>选择 Skill 版本</option><option v-for="item in context.skills" :key="JSON.stringify([item.id, item.version])" :value="JSON.stringify([item.id, item.version])">{{ item.id }} · {{ item.version }}</option></select></label>
+        </div>
+        <div class="create-task-actions">
         <label class="management-confirm"><input v-model="confirmed" type="checkbox" />我已核对任务标识、授权目录、框架和 Skill 版本</label>
         <p class="muted">修改任务、目录、框架或 Skill 版本后，需要重新确认范围。</p>
         <button class="primary" :disabled="!confirmed || prerequisites.length > 0" type="submit">{{ busy ? '正在登记运行…' : '创建账本运行' }}</button>
+        </div>
       </fieldset>
     </form>
     

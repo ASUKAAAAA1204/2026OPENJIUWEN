@@ -449,6 +449,9 @@ def compute_run(run_facts: RunFacts) -> dict:
         "valid_for_aggregation": len(whitelisted) >= 1,
         "decision_ids": sorted(decision_ids),
         "decision_classes": sorted({d.decision_class for d in decisions}),
+        # 决策范围 = 真实决策 + 无归属断言（孤儿）占位；证据类读数分母以此为准。
+        # 孤儿不是真实决策，故不混入 decision_ids，仅通过范围计数保留分母保真。
+        "decision_scope_count": scope,
         "whitelist_decision_count": len(whitelisted),
         "readings": readings,
         "review_reasons": review_reasons,

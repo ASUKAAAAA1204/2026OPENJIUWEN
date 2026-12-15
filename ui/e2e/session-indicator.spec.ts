@@ -6,7 +6,7 @@ import { testSession } from './helpers/authenticatedSession'
 
 test('全局身份明确认证与可见范围，四档布局、键盘进入设置', async ({ page }) => {
   await page.route('**/api/v27/session', route => route.fulfill({ json: { ...testSession, identity: { ...testSession.identity, display_name: '需要完整保留的较长账号显示名称' } } }))
-  await page.goto('/')
+  await page.goto('/?workspace=api')
   const indicator = page.getByLabel('全局会话状态', { exact: true })
   await expect(indicator).toContainText('平台管理员')
   await expect(indicator.locator('.session-identity')).toHaveAccessibleDescription(/test-workspace/)
@@ -44,6 +44,7 @@ test('确认账号或权限变更后重新加载，清除原任务草稿', async
   await page.goto('/')
   const indicator = page.getByLabel('全局会话状态', { exact: true })
   await expect(indicator).toContainText('平台管理员')
+  await page.getByRole('button', { name: '工作台', exact: true }).click()
   await page.getByLabel('任务描述').fill('属于旧账号的草稿内容')
   identity = { ...identity, user_id: 'second-user', display_name: '另一位用户', role: '开发者' }
   await indicator.getByRole('button', { name: '刷新全局会话状态' }).click()

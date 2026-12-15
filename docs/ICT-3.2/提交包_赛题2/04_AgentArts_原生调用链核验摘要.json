@@ -1,0 +1,66 @@
+{
+  "platform": "Huawei Cloud AgentArts",
+  "type": "AgentArts console trace export summary",
+  "schema": "ATIF-v1.8",
+  "raw_file_note": "原始脱敏轨迹文件（71,001 字节）留存于复赛备查证据包，复赛核验时可与 raw_file_sha256 逐字节比对；本摘要内联的 6 步节点时间戳、span 哈希与耗时已可与《05_AgentArts_历史调用链.jpg》交叉核对",
+  "trace_id_sha256": "33ef4e1a5545bb010f9aec341ce4ac41d1004211a4254ee5e2fde030e32c008d",
+  "action_id_sha256": "0b4ba0dcad1eb6607eb04d94fa7bc43c6d599a338e4f3f56dfdda1fe7d295b0b",
+  "business_versions_sha256": [
+    "db6d5b4f9d84740e44d76684859a231c941541984bc08880b08c64eb8b8ca601",
+    "8fc7ccfd9dc83f545c5682dd127a5a292e92abb8c3ef98066be6c2bbed15ae81"
+  ],
+  "raw_file_sha256": "15766f8a193109cd9ecff2f3a0288c4c15c776f161cf1fb688ade0c0664cab06",
+  "raw_file_bytes": 71001,
+  "native_started_at": "2026-11-30T13:40:35.660Z",
+  "duration_ms": 6988,
+  "reported_total_prompt_tokens": 5939,
+  "reported_total_completion_tokens": 32,
+  "trace_steps": [
+    {
+      "step_id": 1,
+      "node": "开始",
+      "timestamp": "2026-11-30T13:40:35.660Z",
+      "span_id_sha256": "9b37e18338c54f4b59546c56d0995a76a64b447369ae13b87318e0844c0a551a"
+    },
+    {
+      "step_id": 2,
+      "node": "原稿门控留档",
+      "timestamp": "2026-11-30T13:40:35.662Z",
+      "span_id_sha256": "2bf1438cada2b582046ec0a3c71309e71436b6568e0c384c113bc967b979d8b5"
+    },
+    {
+      "step_id": 3,
+      "node": "原表检索核验",
+      "timestamp": "2026-11-30T13:40:35.692Z",
+      "span_id_sha256": "c83e80be23b30cd336fd1110a07350302a315294568a0c47c4f0b97b4600a588"
+    },
+    {
+      "step_id": 4,
+      "node": "DeepSeek 修订",
+      "timestamp": "2026-11-30T13:40:35.697Z",
+      "span_id_sha256": "a3b3ae642f9e76f496b549c7b505f8f9d41a2dc35c81685b8b5d71db3d6792a4"
+    },
+    {
+      "step_id": 5,
+      "node": "修订提交待审",
+      "timestamp": "2026-11-30T13:40:42.620Z",
+      "span_id_sha256": "f56e95dce185355e0d3a6e02b0881cc0bdfd652108931ece1b298697957f036b"
+    },
+    {
+      "step_id": 6,
+      "node": "结束",
+      "timestamp": "2026-11-30T13:40:42.642Z",
+      "span_id_sha256": "2b514a90071cb0dc5e4a447b5764233bcbbdb08f90e6dbe8abb9f4a6497530da"
+    }
+  ],
+  "console_observed_business_node_durations_ms": {
+    "原稿门控留档": 28,
+    "原表检索核验": 4,
+    "DeepSeek 修订": 6920,
+    "修订提交待审": 21
+  },
+  "matching_signed_bundles": 2,
+  "signed_business_receipts_before_approval": 0,
+  "signed_business_receipts_after_approval": 1,
+  "timing_scope": "platform machine runtime, not human timing"
+}

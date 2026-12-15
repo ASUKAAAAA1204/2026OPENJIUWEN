@@ -71,8 +71,8 @@ def test_private_task_stops_before_model_client_or_tool(tmp_path, monkeypatch, v
     monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(APIError=RuntimeError, AsyncOpenAI=model_client))
     monkeypatch.setattr("httpx.AsyncClient", http_client)
 
-    async def plan(task):
-        return await deepseek_step(DeepSeekSettings("test-only"), task, ("write_file",))
+    async def plan(task, history=()):
+        return await deepseek_step(DeepSeekSettings("test-only"), task, ("write_file",), history)
 
     async def dispatch(turn_id, choose, handlers):
         await choose()
@@ -89,6 +89,57 @@ def test_private_task_stops_before_model_client_or_tool(tmp_path, monkeypatch, v
     model_client.assert_not_called()
     http_client.assert_not_called()
     hooks.guarded_call.assert_not_called()
+
+
+def test_private_history_stops_before_model_client(tmp_path, monkeypatch):
+    model_client = Mock(side_effect=AssertionError("model client must not be constructed"))
+    http_client = Mock(side_effect=AssertionError("HTTP client must not be constructed"))
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(APIError=RuntimeError, AsyncOpenAI=model_client))
+    monkeypatch.setattr("httpx.AsyncClient", http_client)
+
+    async def plan(task, history=()):
+        return await deepseek_step(DeepSeekSettings("test-only"), task, ("write_file",), history)
+
+    async def dispatch(turn_id, choose, handlers):
+        await choose()
+        pytest.fail("private history must stop before selecting a tool")
+
+    hooks = SimpleNamespace(guarded_call=AsyncMock())
+    adapter = FileAdapter("test", "1", tmp_path, plan, dispatch)
+    request = replace(file_request(tmp_path), task="继续刚才的任务",
+                      history=(("user", "联系人邮箱：privacy.fixture@example.invalid"),))
+    result = asyncio.run(adapter.run_turn(request, hooks))
+
+    assert result.outcome == "failed" and "对话历史含邮箱" in result.message
+    assert "privacy.fixture@example.invalid" not in result.message
+    model_client.assert_not_called()
+    http_client.assert_not_called()
+    hooks.guarded_call.assert_not_called()
+
+
+def test_history_is_sent_before_the_current_task(monkeypatch):
+    action = SimpleNamespace(type="function", id="call_test", function=SimpleNamespace(
+        name="write_file", arguments='{"path":"memo.txt","content":"R272"}'))
+    message = SimpleNamespace(content=None, tool_calls=[action])
+    completion = SimpleNamespace(model="fixture", choices=[SimpleNamespace(message=message, finish_reason="tool_calls")])
+    create = AsyncMock(return_value=completion)
+    client = MagicMock()
+    client.__aenter__.return_value = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setitem(sys.modules, "openai",
+                        SimpleNamespace(APIError=RuntimeError, AsyncOpenAI=Mock(return_value=client)))
+    monkeypatch.setattr("httpx.AsyncClient", Mock())
+    task = "把刚才的标记改到 memo.txt。"
+    history = (("user", "记住标记 R272"), ("assistant", "已记住 R272"))
+
+    asyncio.run(deepseek_step(DeepSeekSettings("test-only"), task, ("write_file",), history))
+
+    sent = create.await_args.kwargs
+    assert sent["messages"][1:] == [
+        {"role": "user", "content": "记住标记 R272"},
+        {"role": "assistant", "content": "已记住 R272"},
+        {"role": "user", "content": task},
+    ]
+    assert sent["messages"][0]["role"] == "system"
 
 
 def test_ordinary_task_keeps_exact_model_input_and_tool_schema(monkeypatch):
@@ -211,3 +262,49 @@ def test_repeating_pending_approval_keeps_one_request(platform):
     assert not initial["execute"] and not again["execute"] and again["replayed"]
     assert initial["approval_id"] == again["approval_id"]
     assert len(platform.client.get("/api/v27/approvals").json()) == 1
+
+
+def test_markdown_title_edit_enters_central_file_write_approval(platform):
+    run_id = platform.create_run("title-approval")["snapshot"]["run"]["id"]
+    turn_id, _ = platform.begin(run_id)
+    attempt = platform.intent(turn_id, "DEC-TITLE", "file_write", "edit_markdown_title",
+                              {"path": "memo.md", "title": "New title"})
+    assert attempt["approval_id"]
+    assert attempt["execute"] is False
+    approvals = platform.client.get("/api/v27/approvals").json()
+    assert len(approvals) == 1
+    assert approvals[0]["tool_name"] == "edit_markdown_title"
+
+
+@pytest.mark.parametrize("permit", [True, False])
+def test_relative_title_edit_resolves_before_gate_and_preserves_body(tmp_path, permit):
+    path = tmp_path / "agent-choice.md"
+    original = b"# Old\r\nsecret body\r\n"
+    path.write_bytes(original)
+    plan = AsyncMock(return_value=ModelStep("fixture", "", "call_x",
+        {"path": "@previous-markdown", "title": "New"}, "edit_markdown_title"))
+
+    async def dispatch(turn_id, choose, handlers):
+        selected = await choose()
+        return selected.call_id, await handlers[selected.tool_name](**selected.arguments)
+
+    async def authorize(name, args, decision_class, decision_id):
+        assert (name, args, decision_class) == (
+            "edit_markdown_title", {"path": path.name, "title": "New"}, "file_write")
+        assert path.read_bytes() == original
+        if not permit:
+            raise Denied("not approved", decision_id)
+        return IntentOutcome(decision_id, "attempt", "ASK", True, args)
+
+    hooks = SimpleNamespace(guarded_call=authorize, report_result=AsyncMock(), emit=AsyncMock())
+    adapter = FileAdapter("test", "1", tmp_path, plan, dispatch)
+    request = replace(file_request(tmp_path), task="Rename the previous title.", previous_markdown_path=path.name)
+    result = asyncio.run(adapter.run_turn(request, hooks))
+    plan.assert_awaited_once_with(request.task, ())
+    assert path.read_bytes() == (b"# New\r\nsecret body\r\n" if permit else original)
+    assert result.outcome == ("completed" if permit else "failed")
+    if permit:
+        assert hooks.report_result.await_args.args[2] == "EXEC_FINISHED"
+        assert "secret body" not in str(hooks.report_result.await_args.kwargs)
+    else:
+        hooks.report_result.assert_not_called()

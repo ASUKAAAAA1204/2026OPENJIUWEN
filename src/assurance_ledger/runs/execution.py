@@ -14,12 +14,49 @@ from typing import Any
 from ..auth import rbac
 from ..config import PlatformConfig
 from ..ledger.canonical import utc_iso
+from ..ledger.snapshots import SnapshotStore
 from ..observability.metrics import METRICS
 from ..workers.registry import HEARTBEAT_LOST_SECONDS, framework_available
 from . import idempotency, lifecycle, turns
 from .lifecycle import RunRecord, active_turn
 
 _ACTIVE = ("starting", "active", "awaiting_approval")
+
+
+def _previous_markdown_path(db: sqlite3.Connection, turn_id: str, config: PlatformConfig) -> str | None:
+    from .decisions import protected_digest
+
+    # Restrict the lookup to earlier completed rounds in the same conversation.
+    row = db.execute(
+        "SELECT intent.body FROM agent_conversation_rounds current "
+        "JOIN agent_conversation_rounds prior ON prior.conversation_id=current.conversation_id "
+        "AND prior.ordinal < current.ordinal JOIN turns t ON t.turn_id=prior.turn_id "
+        "JOIN turn_events result ON result.turn_id=prior.turn_id AND result.type='tool_result' "
+        "JOIN events intent ON json_extract(intent.body,'$.decision_id')="
+        "json_extract(result.payload,'$.decision_id') "
+        "AND json_extract(intent.body,'$.event.type')='GATE_DECIDED' "
+        "AND json_extract(intent.body,'$.event.turn_id')=prior.turn_id "
+        "WHERE current.turn_id=? AND t.status='completed' "
+        "AND json_extract(result.payload,'$.status')='EXEC_FINISHED' "
+        "AND json_extract(intent.body,'$.event.intent.tool_name') "
+        "IN ('write_file','edit_markdown_title','delete_file') "
+        "ORDER BY prior.ordinal DESC,result.seq DESC LIMIT 1", (turn_id,)).fetchone()
+    if row is None:
+        return None
+    try:
+        event = json.loads(row["body"])["event"]
+        intent = event["intent"]
+        if intent["tool_name"] == "delete_file":
+            return None
+        snapshot = SnapshotStore.unwrap(SnapshotStore.read_ref(
+            db, event["args_snapshot_ref"], directory=config.storage.snapshots))
+        args = snapshot["args"]
+        if protected_digest(args) != (intent.get("args_after") or intent["args_digest"]):
+            return None
+        path = args.get("path")
+        return path if isinstance(path, str) and path.lower().endswith(".md") else None
+    except (KeyError, TypeError, ValueError, OSError):
+        return None
 
 
 class ExecutionError(ValueError):
@@ -54,7 +91,8 @@ def execution_state(db: sqlite3.Connection, run: RunRecord, segment: int) -> dic
 
 def start_turn(writer, config: PlatformConfig, *, user: Any, run_id: str,
                payload: dict[str, Any], request_id: str,
-               now: datetime | None = None) -> dict[str, Any]:
+               now: datetime | None = None,
+               connection: sqlite3.Connection | None = None) -> dict[str, Any]:
     moment = now or datetime.now(timezone.utc)
     request_id = idempotency.validate_request_id(request_id)
     segment = payload.get("expected_segment")
@@ -80,6 +118,8 @@ def start_turn(writer, config: PlatformConfig, *, user: Any, run_id: str,
             idempotency.require_same(existing, request_hash)
             return {"created": False, "turn": turns.require_turn(db, existing["turn_id"]),
                     "run": run}
+        if db.execute("SELECT 1 FROM agent_conversation_rounds WHERE run_id=?", (run_id,)).fetchone():
+            raise ExecutionConflict("对话轮次只允许续读已有执行，请返回原会话")
         if run.state == "closed":
             raise ExecutionConflict("运行已关闭")
         if segment != run.segment:
@@ -90,6 +130,9 @@ def start_turn(writer, config: PlatformConfig, *, user: Any, run_id: str,
         active = active_turn(db, run_id, segment)
         if active is not None:
             raise ExecutionConflict("同一运行段已有活动 turn")
+        previous = lifecycle.latest_turn(db, run_id, segment)
+        if previous is not None and previous["status"] in ("unknown", "review"):
+            raise ExecutionConflict("上次执行结果待核对，不能发起新的执行")
         if not framework_available(db, config, run.framework):
             raise ExecutionUnavailable(f"框架 {run.framework} 当前不可用")
         turn_id = "TURN-" + secrets.token_hex(8).upper()
@@ -111,7 +154,7 @@ def start_turn(writer, config: PlatformConfig, *, user: Any, run_id: str,
         return {"created": True, "turn": turns.require_turn(db, turn_id),
                 "run": lifecycle.require_run(db, run_id)}
 
-    return writer.call(job, intent=True)
+    return job(connection) if connection is not None else writer.call(job, intent=True)
 
 
 def claim_turn(writer, config: PlatformConfig, *, worker: sqlite3.Row,
@@ -138,10 +181,29 @@ def claim_turn(writer, config: PlatformConfig, *, worker: sqlite3.Row,
         turn = turns.require_turn(db, candidate["turn_id"])
         run = lifecycle.require_run(db, turn["run_id"])
         workspace = config.workspace(run.workspace_id)
+        history = []
+        context_row = db.execute(
+            "SELECT messages_json FROM agent_conversation_contexts WHERE turn_id=?",
+            (turn["turn_id"],)).fetchone()
+        if context_row is not None:
+            try:
+                messages = json.loads(context_row["messages_json"])
+            except (TypeError, ValueError):
+                raise ExecutionConflict("对话上下文快照损坏") from None
+            if not isinstance(messages, list):
+                raise ExecutionConflict("对话上下文快照损坏")
+            for item in messages:
+                if (not isinstance(item, dict) or set(item) != {"role", "content"}
+                        or item["role"] not in ("user", "assistant")
+                        or not isinstance(item["content"], str)):
+                    raise ExecutionConflict("对话上下文快照损坏")
+                history.append({"role": item["role"], "content": item["content"]})
         return {
             "turn_id": turn["turn_id"], "run_id": run.run_id,
             "segment": turn["segment"], "request_id": turn["request_id"],
             "task": run.title, "framework": run.framework,
+            "history": history,
+            "previous_markdown_path": _previous_markdown_path(db, turn["turn_id"], config),
             "workspace_id": run.workspace_id,
             "workspace_path": str(workspace.path) if workspace else "",
             "skill_id": run.skill_id, "skill_version": run.skill_version,
@@ -283,16 +345,21 @@ def recover_stale_turns(writer, journal, config: PlatformConfig, *,
         ).fetchall()
         recovered = []
         for turn in rows:
+            # 未领取的 turn 没有心跳，按创建时间留认领窗口；窗口耗尽说明没有
+            # worker 执行过，记已知失败而不是结果未知，避免虚增复核队列。
             if turn["worker_id"] is None:
-                # 未领取的 turn 没有心跳，按创建时间判断领取超时
-                created = turn["created_at"]
-                stale = datetime.fromisoformat(created) <= cutoff
-                if not stale:
+                if datetime.fromisoformat(turn["created_at"]) > cutoff:
                     continue
-                mark_turn_unknown(db, turn, journal,
-                                  reason="turn 超过领取时限，执行结果未知",
-                                  review_reason="turn 超过领取时限",
-                                  metric_reason="claim_timeout", moment=moment)
+                turns.append_turn_event(
+                    db, turn_id=turn["turn_id"],
+                    client_event_id=f"recovery:{turn['turn_id']}",
+                    event_type="turn_failed",
+                    payload={"turn_id": turn["turn_id"], "outcome": "known_failure",
+                             "message": "未在等待窗口内分配到 worker，任务未执行"},
+                    now=moment)
+                db.execute(
+                    "UPDATE runs SET revision=revision+1, updated_at=? WHERE run_id=?",
+                    (utc_iso(moment), turn["run_id"]))
                 recovered.append(turn["turn_id"])
                 continue
             last = turn["last_seen_at"]

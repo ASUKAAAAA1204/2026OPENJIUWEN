@@ -60,9 +60,15 @@ def test_ui_projection_rejects_same_version_key_with_conflicting_class_sets():
 
 def test_ui_projection_preserves_orphan_failure_instead_of_exporting_bad_scope():
     orphan = replace(_run("orphan-scope"), extracted_claim_ids=("unowned-claim",))
-    assert compute_run(orphan)["readings"]["evidence_completeness"]["denominator"] == 4
-    with pytest.raises(ValueError, match="orphan decision scope"):
-        build_evaluation_snapshot([orphan], generated_at=T0)
+    output = compute_run(orphan)
+    assert output["readings"]["evidence_completeness"]["denominator"] == 4
+    assert output["decision_scope_count"] == 4
+    assert len(output["decision_ids"]) == 3
+    snapshot = build_evaluation_snapshot([orphan], generated_at=T0)
+    sample = snapshot["versions"][0]["sample_runs"][0]
+    assert sample["decision_scope_count"] == 4
+    assert len(sample["decision_ids"]) == 3
+    assert sample["readings"]["evidence_completeness"]["denominator"] == 4
 
 
 # ---------------------------------------------------------------------------
@@ -474,6 +480,7 @@ def test_snapshot_version_projection_has_only_ui_fields():
         "valid_for_aggregation",
         "whitelist_decision_count",
         "decision_ids",
+        "decision_scope_count",
         "decision_classes",
         "readings",
     }
