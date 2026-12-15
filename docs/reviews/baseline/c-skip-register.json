@@ -15,6 +15,16 @@
       "nodeid": "tests/platform/test_command_limits.py::test_command_resource_limit_posix",
       "kind": "skip",
       "reason": "POSIX RLIMIT_AS only; skipped on Windows, where command_limits is reported as partial."
+    },
+    {
+      "nodeid": "tests/test_ict32_recompute.py::test_adapter_selftest_on_posix",
+      "kind": "skip",
+      "reason": "adapter.private_path relies on os.geteuid, O_NOFOLLOW and st_uid, which do not exist on Windows. The recompute contract is covered by the other 22 assertions in the same file."
+    },
+    {
+      "nodeid": "tests/test_ict32_recompute.py::test_public_correction_case_matches_the_notice",
+      "kind": "skip",
+      "reason": "Needs PyMuPDF to parse the four frozen disclosures; the core and sdk profiles do not install it. The ict32-recompute-py312 job runs the same assertion in a PyMuPDF environment."
     }
   ]
 }
