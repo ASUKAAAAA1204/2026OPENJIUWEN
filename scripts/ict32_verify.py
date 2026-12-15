@@ -62,6 +62,27 @@ def verify(repo, source, reports, baseline):
                 baseline_files=len(actual), tree=tree)
 
 
+def integrate(d):
+    """Apply the session extension only to a fresh verified working copy."""
+    scripts = Path(__file__).resolve().parent
+    shutil.copyfile(scripts / "ict32_session.py", d / "ict32_session.py")
+    def replace(path, marker, updated):
+        raw = path.read_bytes()
+        check(raw.count(marker.encode()) == 1, marker)
+        path.write_bytes(raw.replace(marker.encode(), updated.encode()))
+    replace(d / "lease_office.py", "return office.make_server(desk, html, js), desk",
+            "from ict32_session import with_logout\n    return with_logout(office.make_server, desk, html, js), desk")
+    ui = d / "FE/ui-p1"
+    button = '<button id="refresh">刷新授权目录</button>'
+    replace(ui / "evidence.html", button, button +
+            '<button id="logout">退出查阅</button><span role="status" id="exit-status"></span>')
+    marker = '$("dismiss").addEventListener("click",dismiss);'
+    replace(ui / "app.js", marker,
+            (scripts / "ict32_logout.js").read_text(encoding="utf8") + "\n" + marker)
+    return {str(p.relative_to(d)): digest(p) for p in
+            [d / "lease_office.py", d / "ict32_session.py", ui / "app.js", ui / "evidence.html"]}
+
+
 def run(work, receipt):
     d = work / "OJ32"
     base = work / "d379"
@@ -112,6 +133,7 @@ def main():
         for src, name in [(source, "OJ32"), (reports, "reports"), (baseline, "d379")]:
             shutil.copytree(src, work / name, copy_function=shutil.copyfile)
         verify(repo, work / "OJ32", work / "reports", work / "d379")
+        info["integrated"] = integrate(work / "OJ32")
         run(work, info)
 
 
