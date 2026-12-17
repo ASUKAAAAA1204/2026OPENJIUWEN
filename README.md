@@ -1,12 +1,39 @@
-# 天序明衡 TemisGuard
+# 天序明衡 · TemisGuard
 
-> 让每一次运行都有据可查。
+**智能体执行审计与证据缺口分析**　/　Agent audit ledger · Python 3.10+
 
-给智能体（Agent）的执行过程留下可被第三方独立复算的账，并在账本事实上标出证据缺口。
+一次工具调用留下两类问题：记录有没有被改写？即使记录完整，证据是否足以支撑结论？TemisGuard 用追加式账本回答前者，用带依据的缺口标记回答后者。
 
-2026 华为云 openJiuwen 创新大赛参赛项目 · 规格版本 v2.7
+[架构说明](docs/架构.md) · [计量引擎](src/assurance_ledger/engine/v27) · [合成输入](fixtures/b_v27/demo.json) · [命令行测试](tests/test_b_v27_cli.py)
 
----
+## 先跑一次离线示例
+
+在仓库根目录的独立 Python 环境中执行。安装依赖后，示例不调用在线模型，也不要求平台账号。
+
+```bash
+python -m pip install -e ".[dev]"
+python scripts/b_v27_demo.py --output outputs/b_v27_demo/report.json
+python -m pytest -q tests/test_b_v27_cli.py tests/test_b_v27_debt.py tests/test_b_v27_marks.py tests/test_b_v27_readings.py
+```
+
+| 查看报告中的哪一项 | 示例值 | 如何理解 |
+| --- | ---: | --- |
+| `debt.initial.weighted_value` | 11 | 六个缺口按严重程度加权，不是错误次数 |
+| 已消解的权重 | 6 | 补足证据、统一来源、修正参数并重新检查，各解决一项 |
+| `debt.final.weighted_value` | 5 | 另外三项仍未解决，原始记录继续保留 |
+
+这是合成输入的确定性结果。它检验计量规则，不能当作真实环境中的风险下降率。聚合示例特意保留样本不足的情形。
+
+```mermaid
+flowchart LR
+  A[调用意图] --> B[执行结果]
+  B --> C[追加式账本]
+  C --> D[独立复核]
+  C --> E[证据缺口]
+  E --> F[追加消解记录]
+```
+
+2026 华为云 openJiuwen 创新大赛参赛项目 · 产品规格 v2.7
 
 ## 1. 它解决什么问题
 
